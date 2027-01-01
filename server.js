@@ -141,12 +141,12 @@ app.get('/api/toptu/metadata', uploadLimiter, async (req,res) => {
   try {
     const input = String(req.query.url || '').trim();
     let videoId = input;
-    if (/^https?:\\/\\//i.test(input)) {
+    if (/^https?:\/\//i.test(input)) {
       let parsed;
       try { parsed = new URL(input); } catch { return res.status(400).json({error:'Weka YouTube URL sahihi.'}); }
       if (parsed.hostname === 'youtu.be') videoId = parsed.pathname.split('/').filter(Boolean)[0] || '';
       else if (['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com'].includes(parsed.hostname)) {
-        videoId = parsed.searchParams.get('v') || parsed.pathname.match(/\\/(?:shorts|embed)\\/([\\w-]{11})/)?.[1] || '';
+        videoId = parsed.searchParams.get('v') || parsed.pathname.match(/\/(?:shorts|embed)\/([\w-]{11})/)?.[1] || '';
       } else return res.status(400).json({error:'URL ya YouTube pekee inakubaliwa.'});
     }
     if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return res.status(400).json({error:'Weka YouTube URL au video ID sahihi.'});
