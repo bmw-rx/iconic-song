@@ -75,7 +75,7 @@ body{background:radial-gradient(ellipse at 78% 5%,#24205255,transparent 34%),rad
  <div class="pl-add" id="plAddBox" hidden><h4>Add songs from library</h4><div class="list" id="plLibrary"></div></div>
 </section>
 </main></div>
-<footer class="player"><div class="now"><div class="now-art" id="nowArt" style="background:linear-gradient(135deg,#8b5cf6,#272044)">♫</div><div><div class="now-title" id="nowTitle">Choose a track</div><div class="now-artist" id="nowArtist">ICONIC SONG playlist</div></div><button class="heart" id="like" aria-label="Like">♡</button><button class="heart" id="shareSong" aria-label="Share song" title="Share">↗</button></div><div class="controls"><div class="control-buttons"><button aria-label="Shuffle">⤨</button><button aria-label="Previous" onclick="prevTrack()">|◀</button><button class="play-main" id="playBtn" aria-label="Play" onclick="togglePlay()">▶</button><button aria-label="Next" onclick="nextTrack()">▶|</button><button aria-label="Repeat">↻</button></div><div class="progress"><span id="elapsed">0:00</span><div class="bar" id="progressBar"><div class="bar-fill" id="barFill"></div></div><span id="total">3:24</span></div></div><div class="volume"><span>◖</span><div class="bar"><div class="bar-fill" style="width:70%"></div></div></div></footer>
+<footer class="player"><div class="now"><div class="now-art" id="nowArt" style="background:linear-gradient(135deg,#8b5cf6,#272044)">♫</div><div><div class="now-title" id="nowTitle">Choose a track</div><div class="now-artist" id="nowArtist">ICONIC SONG playlist</div></div><button class="heart" id="like" aria-label="Like">♡</button><button class="heart" id="shareSong" aria-label="Share song" title="Share">↗</button><button class="heart" id="downloadSong" aria-label="Download song" title="Download">↓</button></div><div class="controls"><div class="control-buttons"><button aria-label="Shuffle">⤨</button><button aria-label="Previous" onclick="prevTrack()">|◀</button><button class="play-main" id="playBtn" aria-label="Play" onclick="togglePlay()">▶</button><button aria-label="Next" onclick="nextTrack()">▶|</button><button aria-label="Repeat">↻</button></div><div class="progress"><span id="elapsed">0:00</span><div class="bar" id="progressBar"><div class="bar-fill" id="barFill"></div></div><span id="total">3:24</span></div></div><div class="volume"><span>◖</span><div class="bar"><div class="bar-fill" style="width:70%"></div></div></div></footer>
 <script>
 let songs=[];let current=0,playing=false,progress=0,timer=null,mood='All';const audioPlayer=new Audio();audioPlayer.preload='auto';audioPlayer.addEventListener('ended',()=>nextTrack());
 const cards=document.querySelector('#cards'),list=document.querySelector('#tracklist');
@@ -142,10 +142,7 @@ if(!location.pathname.startsWith('/playlist/'))fetch('/api/songs').then(r=>r.ok?
 @media(max-width:680px){.add-song-btn{padding:9px 10px;font-size:10px}}
 </style>
 <div class="add-song-layer" id="addSongLayer"><form class="add-song-panel" id="addSongForm">
-<h2>＋ Add a song</h2><p>Tafuta taarifa za wimbo kupitia Toptu kwa kuweka YouTube URL. Kisha ongeza audio uliyo nayo na una haki ya kuishiriki; player ya ICONIC SONG itacheza audio hiyo.</p>
-<label>YouTube URL (Toptu metadata)</label><input id="toptuUrl" type="url" placeholder="https://www.youtube.com/watch?v=...">
-<button type="button" id="toptuLookup" class="add-submit" style="width:100%;margin-top:8px">Find song details with Toptu</button>
-<div id="toptuResult" class="add-status" role="status"></div>
+<h2>＋ Add a song</h2><p>Jaza taarifa za wimbo, kisha ongeza audio uliyo nayo na una ruhusa ya kuishiriki. ICONIC SONG itacheza audio hiyo moja kwa moja.</p>
 <label>Song title</label><input name="title" id="addSongTitle" required maxlength="120" placeholder="Jina la wimbo">
 <label>Artist / Channel</label><input name="artist" id="addSongArtist" required maxlength="120" placeholder="Jina la msanii">
 <label>Short caption</label><input name="caption" maxlength="300" placeholder="Maelezo mafupi (optional)">
@@ -161,27 +158,9 @@ if(!location.pathname.startsWith('/playlist/'))fetch('/api/songs').then(r=>r.ok?
  const top=document.querySelector('.top-actions');if(!top)return;
  const add=document.createElement('button');add.className='add-song-btn';add.textContent='+ Add song';top.insertBefore(add,top.querySelector('.avatar'));
  const layer=document.querySelector('#addSongLayer'),form=document.querySelector('#addSongForm');
- const close=()=>layer.classList.remove('open');add.addEventListener('click',()=>{layer.classList.add('open');document.querySelector('#addSongStatus').textContent='';document.querySelector('#toptuResult').textContent=''});
+ const close=()=>layer.classList.remove('open');add.addEventListener('click',()=>{layer.classList.add('open');document.querySelector('#addSongStatus').textContent=''});
  document.querySelector('#cancelAddSong').addEventListener('click',close);
  layer.addEventListener('click',e=>{if(e.target===layer)close()});
- document.querySelector('#toptuLookup').addEventListener('click',async()=>{
-  const url=document.querySelector('#toptuUrl').value.trim(),out=document.querySelector('#toptuResult'),button=document.querySelector('#toptuLookup');
-  if(!url){out.textContent='Weka YouTube URL kwanza.';return}
-  button.disabled=true;button.textContent='Searching Toptu...';out.textContent='';
-  try{
-   const r=await fetch('/api/toptu/metadata?url='+encodeURIComponent(url));const d=await r.json();
-   if(!r.ok)throw new Error(d.error||'Toptu lookup failed.');
-   const root=d.metadata||{};
-   const candidates=[root,root.data,root.video,root.result,root.info].filter(x=>x&&typeof x==='object');
-   const pick=keys=>{for(const obj of candidates)for(const k of keys)if(typeof obj[k]==='string'&&obj[k].trim())return obj[k].trim();return ''};
-   const title=pick(['title','name','videoTitle','video_title']);
-   const artist=pick(['channel','channelTitle','channel_title','author','uploader','artist']);
-   if(title)form.elements.title.value=title;
-   if(artist)form.elements.artist.value=artist;
-   out.textContent=(title?'Title: '+title:'Taarifa zimepatikana. Jaza title')+(artist?' · Artist: '+artist:'')+' · Video ID: '+d.videoId+'. Chagua audio yenye ruhusa yako hapa chini.';
-  }catch(err){out.textContent=err.message}
-  finally{button.disabled=false;button.textContent='Find song details with Toptu'}
- });
  form.addEventListener('submit',async e=>{
   e.preventDefault();const status=document.querySelector('#addSongStatus'),submit=document.querySelector('#submitAddSong');
   if(!form.elements.rights.checked)return;
@@ -406,6 +385,14 @@ body.playlist-view .main > section:not(#playlistView){display:none}
   if(!s||!s.id){toast('Chagua wimbo kwanza.');return}
   shareLink(location.origin+'/?song='+encodeURIComponent(s.id),s.title+' — '+s.artist);
  });
+ const downloadSong=document.querySelector('#downloadSong');
+ if(downloadSong)downloadSong.addEventListener('click',()=>{
+  const s=songs[current];
+  if(!s||!s.id){toast('Chagua wimbo kwanza.');return}
+  const a=document.createElement('a');a.href='/api/songs/'+encodeURIComponent(s.id)+'/audio?download=1';
+  a.download=(s.title+' - '+s.artist+'.mp3').replace(/[\\/:*?"<>|]/g,'_');
+  document.body.appendChild(a);a.click();a.remove();
+ });
  /* --- my playlists --- */
  const grid=document.querySelector('#playlistGrid'),nav=document.querySelector('#playlistNav');
  let myPlaylists=null;
@@ -547,6 +534,23 @@ body.playlist-view .main > section:not(#playlistView){display:none}
  loadMyPlaylists();
  if(token)loadPlaylistPage();
  document.addEventListener('iconic:auth',()=>{loadMyPlaylists();if(token)loadPlaylistPage()});
+})();
+</script>
+
+
+<script>
+(()=> {
+ const top=document.querySelector('.top-actions'); if(!top)return;
+ const btn=document.createElement('button');btn.className='add-song-btn';btn.textContent='Install App';btn.type='button';
+ top.insertBefore(btn,top.querySelector('.avatar'));
+ let promptEvent=null;
+ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();promptEvent=event;btn.hidden=false});
+ window.addEventListener('appinstalled',()=>{btn.hidden=true;promptEvent=null});
+ btn.addEventListener('click',async()=>{
+  if(promptEvent){promptEvent.prompt();await promptEvent.userChoice;promptEvent=null;btn.hidden=true;return}
+  if(/iphone|ipad|ipod/i.test(navigator.userAgent))toast('Kwenye Safari: gusa Share kisha Add to Home Screen.');
+  else toast('Tumia menyu ya browser kisha chagua Install app au Add to Home screen.');
+ });
 })();
 </script>
 
