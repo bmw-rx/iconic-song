@@ -59,6 +59,7 @@ async function init() {
     audio_data BYTEA NOT NULL, audio_mime VARCHAR(80) NOT NULL,
     cover_data BYTEA, cover_mime VARCHAR(80), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`);
+  await pool.query('ALTER TABLE songs ADD COLUMN IF NOT EXISTS uploader_id BIGINT REFERENCES users(id) ON DELETE SET NULL');
 }
 app.post('/api/register', authLimiter, async (req,res,next) => {
   try {
@@ -103,6 +104,27 @@ app.post('/api/admin/songs', requireAdmin, uploadLimiter, upload.fields([{name:'
     );
     res.status(201).json({song:q.rows[0]});
   } catch(e) { next(e); }
+});
+// Signed-in users may add audio they own or are licensed to share.
+app.post('/api/songs', uploadLimiter, (req,res,next) => {
+  if (!req.session.userId) return res.status(401).json({error:'Ingia kwenye akaunti kwanza.'});
+  upload.fields([{name:'audio',maxCount:1},{name:'cover',maxCount:1}])(req,res,async err => {
+    if (err) return next(err);
+    try {
+      const {title,artist,caption='',mood='Afrobeats'} = req.body;
+      const audio = req.files && req.files.audio && req.files.audio[0];
+      const cover = req.files && req.files.cover && req.files.cover[0];
+      if (!title || !artist || title.trim().length > 120 || artist.trim().length > 120 || String(caption).length > 300 || !audio) {
+        return res.status(400).json({error:'Jaza jina la wimbo, msanii na chagua audio file.'});
+      }
+      const q = await pool.query(
+        'INSERT INTO songs(title,artist,caption,mood,audio_data,audio_mime,cover_data,cover_mime,uploader_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,title,artist,caption,mood,created_at',
+        [title.trim(),artist.trim(),String(caption).trim(),String(mood).slice(0,40),audio.buffer,audio.mimetype,cover?cover.buffer:null,cover?cover.mimetype:null,req.session.userId]
+      );
+      const s=q.rows[0];
+      res.status(201).json({song:{...s,coverUrl:cover?'/api/songs/'+s.id+'/cover':null,audioUrl:'/api/songs/'+s.id+'/audio'}});
+    } catch(e) { next(e); }
+  });
 });
 app.delete('/api/admin/songs/:id', requireAdmin, async (req,res,next) => {
   try { await pool.query('DELETE FROM songs WHERE id=$1',[req.params.id]); res.json({ok:true}); } catch(e){next(e);}
