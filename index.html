@@ -583,10 +583,30 @@ a{color:inherit}
 }
 .profile-hero h3{font-family:var(--font-display);font-size:19px;margin:0 0 3px}
 .profile-hero p{font-size:13px;color:var(--text-muted);margin:0}
-.profile-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px}
-.pstat{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-md);padding:12px 10px;text-align:center}
+.profile-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+.pstat{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-md);padding:12px 10px;text-align:center;width:100%;transition:border-color .15s var(--ease),background .15s var(--ease)}
+button.pstat:hover{border-color:rgba(94,242,200,0.4);background:var(--surface)}
 .pstat b{display:block;font-family:var(--font-display);font-size:20px;font-weight:800;color:var(--accent)}
 .pstat span{display:block;font-size:11px;color:var(--text-muted);margin-top:3px}
+.profile-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;background:var(--bg);border-radius:var(--radius-sm);margin-bottom:14px}
+.profile-list{display:flex;flex-direction:column;gap:6px;max-height:270px;overflow-y:auto;padding-right:2px}
+.profile-row{
+  display:flex;align-items:center;gap:12px;padding:9px 10px;
+  border-radius:var(--radius-md);background:var(--bg);border:1px solid var(--border);
+  transition:border-color .15s var(--ease),background .15s var(--ease);min-width:0;
+}
+.profile-row:hover{background:var(--surface);border-color:var(--border-strong)}
+.profile-row-main{display:flex;align-items:center;gap:11px;flex:1;min-width:0;text-align:left;text-decoration:none;color:inherit}
+.profile-row-art{
+  width:42px;height:42px;border-radius:8px;overflow:hidden;flex-shrink:0;
+  background:linear-gradient(145deg,#1d2638,#141824);display:grid;place-items:center;color:var(--accent);
+}
+.profile-row-art img{width:100%;height:100%;object-fit:cover}
+.profile-row-copy{min-width:0;flex:1}
+.profile-row-copy b{display:block;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.profile-row-copy small{display:block;font-size:12px;color:var(--text-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.profile-row-actions{display:flex;align-items:center;gap:2px;flex-shrink:0}
+.profile-empty{text-align:center;padding:24px 14px;color:var(--text-muted);font-size:13px;background:var(--bg);border:1px dashed var(--border-strong);border-radius:var(--radius-md)}
 .profile-links{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
 
 /* Add-to-Playlist Picker */
@@ -839,6 +859,9 @@ a{color:inherit}
           <span class="section-meta tabular" id="tracksCount"></span>
         </div>
         <div class="track-list" id="trackList"></div>
+        <div id="loadMoreWrap" style="display:flex;justify-content:center;margin-top:18px" hidden>
+          <button class="btn btn-secondary" type="button" id="loadMoreBtn" style="min-width:190px;height:44px">Load more songs</button>
+        </div>
         <div class="empty-state" id="emptyState" hidden>
           <p id="emptyMsg">No songs matched this filter.</p>
           <button class="btn btn-secondary" type="button" id="emptyResetBtn">Show all vibes</button>
@@ -1166,7 +1189,7 @@ a{color:inherit}
 
 <!-- Profile Modal -->
 <div class="modal-layer" id="profileModal" role="dialog" aria-modal="true" aria-labelledby="profileHeading" hidden>
-  <div class="modal-panel">
+  <div class="modal-panel" style="width:min(540px,100%)">
     <div class="modal-head">
       <h2 id="profileHeading">My Profile</h2>
       <button class="icon-btn" type="button" data-close="profileModal" aria-label="Close">
@@ -1182,25 +1205,47 @@ a{color:inherit}
       </div>
     </div>
     <div class="profile-stats tabular">
-      <div class="pstat"><b id="profStatPl">0</b><span>Playlists</span></div>
-      <div class="pstat"><b id="profStatFav">0</b><span>Favorites</span></div>
-      <div class="pstat"><b id="profStatOff">0</b><span>Offline</span></div>
+      <button class="pstat" type="button" data-prof-tab="playlists"><b id="profStatPl">0</b><span>Playlists</span></button>
+      <button class="pstat" type="button" data-prof-tab="favorites"><b id="profStatFav">0</b><span>Favorites</span></button>
+      <button class="pstat" type="button" id="profStatOffBtn"><b id="profStatOff">0</b><span>Offline</span></button>
       <div class="pstat"><b id="profStatUp">0</b><span>Uploads</span></div>
     </div>
-    <form id="profileForm">
-      <div class="field">
-        <label for="profEditName">Display name</label>
-        <input id="profEditName" type="text" maxlength="60" required placeholder="Your display name">
+    <div class="profile-tabs" role="tablist" aria-label="Profile sections">
+      <button class="modal-tab active" type="button" id="profTabPlaylists" data-prof-tab="playlists">Playlists</button>
+      <button class="modal-tab" type="button" id="profTabFavorites" data-prof-tab="favorites">Favorites</button>
+      <button class="modal-tab" type="button" id="profTabSettings" data-prof-tab="settings">Account</button>
+    </div>
+
+    <div id="profPanelPlaylists">
+      <div class="profile-list" id="profPlaylistsList"></div>
+      <div class="modal-actions" style="margin-top:12px">
+        <button class="btn btn-primary" type="button" id="profCreatePl">+ New playlist</button>
       </div>
-      <button class="btn btn-primary" style="width:100%" type="submit" id="profSaveBtn">Save profile</button>
-      <div class="form-msg" id="profMsg" role="status"></div>
-    </form>
-    <div class="profile-links">
-      <button class="btn btn-secondary" type="button" id="profCreatePl">New playlist</button>
-      <button class="btn btn-secondary" type="button" id="profOpenOffline">Offline songs</button>
-      <button class="btn btn-secondary" type="button" id="profInstallBtn">Install App</button>
-      <a class="btn btn-secondary" href="/admin" id="profAdminLink" hidden>Admin panel</a>
-      <button class="btn btn-danger" type="button" id="profLogoutBtn">Log out</button>
+    </div>
+
+    <div id="profPanelFavorites" hidden>
+      <div class="profile-list" id="profFavoritesList"></div>
+      <div class="modal-actions" style="margin-top:12px">
+        <button class="btn btn-primary" type="button" id="profPlayAllFavs">Play all favorites</button>
+        <button class="btn btn-secondary" type="button" id="profOpenFavsPage">Open list</button>
+      </div>
+    </div>
+
+    <div id="profPanelSettings" hidden>
+      <form id="profileForm">
+        <div class="field">
+          <label for="profEditName">Display name</label>
+          <input id="profEditName" type="text" maxlength="60" required placeholder="Your display name">
+        </div>
+        <button class="btn btn-primary" style="width:100%" type="submit" id="profSaveBtn">Save profile</button>
+        <div class="form-msg" id="profMsg" role="status"></div>
+      </form>
+      <div class="profile-links">
+        <button class="btn btn-secondary" type="button" id="profOpenOffline">Offline songs</button>
+        <button class="btn btn-secondary" type="button" id="profInstallBtn">Install App</button>
+        <a class="btn btn-secondary" href="/admin" id="profAdminLink" hidden>Admin panel</a>
+        <button class="btn btn-danger" type="button" id="profLogoutBtn">Log out</button>
+      </div>
     </div>
   </div>
 </div>
@@ -1369,6 +1414,9 @@ a{color:inherit}
   // State
   let uploadedSongs = [];
   let catalogTracks = [];
+  let catalogOffset = 0;
+  let catalogHasMore = false;
+  let loadingMoreCatalog = false;
   let activeQueue = [];
   let currentTrack = null;
   let activeBlobUrl = null;
@@ -2067,7 +2115,8 @@ a{color:inherit}
     if (activeNav === 'offline' || activeMood === 'Offline') return offlineTracks.filter(matchQ);
     if (activeNav === 'favorites') return favorites.filter(matchQ);
     if (activeNav === 'library' || activeMood === 'Uploaded') return uploadedSongs.filter(matchQ);
-    return [...uploadedSongs, ...catalogTracks];
+    const matchingUploads = q ? uploadedSongs.filter(matchQ) : uploadedSongs;
+    return [...matchingUploads, ...catalogTracks];
   }
 
   function renderSkeleton() {
@@ -2187,6 +2236,10 @@ a{color:inherit}
       renderTrackRows(trackList, tracks);
     }
     if (!currentTrack && tracks.length) updateHero(tracks[0]);
+    const showMore = catalogHasMore && !['favorites', 'offline', 'library'].includes(activeNav) && !['Offline', 'Uploaded'].includes(activeMood) && tracks.length > 0;
+    $('#loadMoreWrap').hidden = !showMore;
+    $('#loadMoreBtn').disabled = loadingMoreCatalog;
+    $('#loadMoreBtn').textContent = loadingMoreCatalog ? 'Loading more...' : 'Load more songs';
   }
 
   // Data fetching
@@ -2200,19 +2253,48 @@ a{color:inherit}
     } catch {}
   }
 
-  async function loadCatalog(mood = 'All', q = '') {
+  async function loadCatalog(mood = 'All', q = '', append = false) {
     if (!navigator.onLine) { renderView(); return; }
     const apiMood = ['Offline', 'Uploaded'].includes(mood) ? 'All' : mood;
-    $('#catalogStatus').textContent = 'Loading full tracks...';
-    if (!catalogTracks.length && !uploadedSongs.length) renderSkeleton();
+    if (append) {
+      if (loadingMoreCatalog || !catalogHasMore) return;
+      loadingMoreCatalog = true;
+      $('#loadMoreBtn').disabled = true;
+      $('#loadMoreBtn').textContent = 'Loading more...';
+    } else {
+      catalogOffset = 0;
+      catalogHasMore = false;
+      $('#catalogStatus').textContent = 'Loading full tracks...';
+      if (!catalogTracks.length && !uploadedSongs.length) renderSkeleton();
+    }
+    const nextOffset = append ? catalogOffset + (q && q.length >= 2 ? 100 : 20) : 0;
     try {
-      const params = new URLSearchParams({ mood: apiMood });
+      const params = new URLSearchParams({ mood: apiMood, offset: String(nextOffset) });
       if (q && q.length >= 2) params.set('q', q);
       const r = await fetch('/api/catalog?' + params.toString());
-      if (r.ok) { const d = await r.json(); catalogTracks = Array.isArray(d.tracks) ? d.tracks : []; }
-    } catch { catalogTracks = []; }
+      if (r.ok) {
+        const d = await r.json();
+        const incoming = Array.isArray(d.tracks) ? d.tracks : [];
+        if (append) {
+          const seen = new Set(catalogTracks.map(t => String(t.id)));
+          const fresh = incoming.filter(t => !seen.has(String(t.id)));
+          catalogTracks = [...catalogTracks, ...fresh];
+          catalogOffset = nextOffset;
+          catalogHasMore = Boolean(d.hasMore && fresh.length > 0);
+        } else {
+          catalogTracks = incoming;
+          catalogOffset = 0;
+          catalogHasMore = Boolean(d.hasMore);
+        }
+      }
+    } catch {
+      if (!append) catalogTracks = [];
+    } finally {
+      loadingMoreCatalog = false;
+    }
     renderView();
   }
+  $('#loadMoreBtn').addEventListener('click', () => loadCatalog(activeMood, searchTerm, true));
 
   // Nav & filter
   function setNav(nav) {
@@ -2263,7 +2345,78 @@ a{color:inherit}
   $('#loginTab').addEventListener('click', () => setAuthMode('login'));
   $('#registerTab').addEventListener('click', () => setAuthMode('register'));
 
-  async function openProfile() {
+  function setProfileTab(tab) {
+    $('#profTabPlaylists').classList.toggle('active', tab === 'playlists');
+    $('#profTabFavorites').classList.toggle('active', tab === 'favorites');
+    $('#profTabSettings').classList.toggle('active', tab === 'settings');
+    $('#profPanelPlaylists').hidden = tab !== 'playlists';
+    $('#profPanelFavorites').hidden = tab !== 'favorites';
+    $('#profPanelSettings').hidden = tab !== 'settings';
+    if (tab === 'playlists') renderProfilePlaylists();
+    if (tab === 'favorites') renderProfileFavorites();
+  }
+
+  function renderProfilePlaylists() {
+    const box = $('#profPlaylistsList');
+    const list = Array.isArray(myPlaylists) ? myPlaylists : [];
+    $('#profStatPl').textContent = String(list.length);
+    if (!list.length) {
+      box.innerHTML = '<div class="profile-empty">Bado huna playlist. Bonyeza "+ New playlist" kutengeneza ya kwanza.</div>';
+      return;
+    }
+    box.innerHTML = list.map(p => `<div class="profile-row">
+      <a class="profile-row-main" href="/playlist/${encodeURIComponent(p.share_token)}">
+        <div class="profile-row-art"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+        <div class="profile-row-copy">
+          <b>${esc(p.name)}</b>
+          <small class="tabular">${p.count} songs</small>
+        </div>
+      </a>
+      <div class="profile-row-actions">
+        <button class="icon-btn" type="button" data-prof-pl-share="${esc(p.share_token)}" data-prof-pl-name="${esc(p.name)}" title="Share playlist" aria-label="Share playlist">${SHARE_SVG}</button>
+      </div>
+    </div>`).join('');
+    box.querySelectorAll('[data-prof-pl-share]').forEach(b => b.addEventListener('click', () => {
+      shareLink(location.origin + '/playlist/' + encodeURIComponent(b.dataset.profPlShare), b.dataset.profPlName + ' — ICONIC SONG');
+    }));
+  }
+
+  function renderProfileFavorites() {
+    const box = $('#profFavoritesList');
+    $('#profStatFav').textContent = String(favorites.length);
+    $('#profPlayAllFavs').disabled = !favorites.length;
+    if (!favorites.length) {
+      box.innerHTML = '<div class="profile-empty">Bado huna nyimbo za favorite. Bonyeza alama ya moyo kwenye wimbo wowote.</div>';
+      return;
+    }
+    box.innerHTML = favorites.map((t, i) => `<div class="profile-row">
+      <button class="profile-row-main" type="button" data-prof-fav-idx="${i}">
+        <div class="profile-row-art"><img src="${esc(trackCover(t))}" alt="" referrerpolicy="no-referrer" onerror="this.src='${fallbackCoverFor(t.id)}'"></div>
+        <div class="profile-row-copy">
+          <b>${esc(t.title)}</b>
+          <small>${esc(t.artist)}${t.duration ? ' · ' + esc(t.duration) : ''}</small>
+        </div>
+      </button>
+      <div class="profile-row-actions">
+        <button class="icon-btn" type="button" data-prof-fav-share="${i}" title="Share song" aria-label="Share song">${SHARE_SVG}</button>
+        <button class="icon-btn liked" type="button" data-prof-fav-unlike="${i}" title="Remove favorite" aria-label="Remove favorite">${HEART_FILLED}</button>
+      </div>
+    </div>`).join('');
+    box.querySelectorAll('[data-prof-fav-idx]').forEach(b => b.addEventListener('click', () => {
+      playFromQueue([...favorites], Number(b.dataset.profFavIdx));
+      closeModal('profileModal');
+      openNowPlaying();
+    }));
+    box.querySelectorAll('[data-prof-fav-share]').forEach(b => b.addEventListener('click', () => {
+      shareTrack(favorites[Number(b.dataset.profFavShare)]);
+    }));
+    box.querySelectorAll('[data-prof-fav-unlike]').forEach(b => b.addEventListener('click', () => {
+      toggleFav(favorites[Number(b.dataset.profFavUnlike)]);
+      renderProfileFavorites();
+    }));
+  }
+
+  async function openProfile(initialTab = 'playlists') {
     if (!currentUser) { setAuthMode('login'); openModal('authModal'); return; }
     const name = currentUser.display_name || currentUser.email.split('@')[0];
     $('#profAvatar').textContent = initialsFor(currentUser);
@@ -2275,19 +2428,33 @@ a{color:inherit}
     $('#profStatOff').textContent = String(offlineTracks.length);
     $('#profAdminLink').hidden = currentUser.role !== 'admin';
     $('#profMsg').textContent = '';
+    setProfileTab(initialTab);
     openModal('profileModal');
     try {
-      const r = await fetch('/api/profile/stats');
-      if (r.ok) {
-        const s = await r.json();
-        $('#profStatPl').textContent = String(s.playlistsCount || 0);
+      const [statsRes] = await Promise.all([
+        fetch('/api/profile/stats').catch(() => null),
+        loadMyPlaylists()
+      ]);
+      renderProfilePlaylists();
+      if (statsRes && statsRes.ok) {
+        const s = await statsRes.json();
+        $('#profStatPl').textContent = String(s.playlistsCount || (myPlaylists ? myPlaylists.length : 0));
         $('#profStatUp').textContent = String(s.uploadsCount || 0);
       }
     } catch {}
   }
 
-  $('#profileBtn').addEventListener('click', openProfile);
-  $('#openProfileSideBtn').addEventListener('click', openProfile);
+  document.querySelectorAll('[data-prof-tab]').forEach(btn => btn.addEventListener('click', () => setProfileTab(btn.dataset.profTab)));
+  $('#profStatOffBtn').addEventListener('click', () => { closeModal('profileModal'); setNav('offline'); });
+  $('#profPlayAllFavs').addEventListener('click', () => {
+    if (!favorites.length) return;
+    playFromQueue([...favorites], 0);
+    closeModal('profileModal');
+    openNowPlaying();
+  });
+  $('#profOpenFavsPage').addEventListener('click', () => { closeModal('profileModal'); setNav('favorites'); });
+  $('#profileBtn').addEventListener('click', () => openProfile('playlists'));
+  $('#openProfileSideBtn').addEventListener('click', () => openProfile('playlists'));
   $('#profCreatePl').addEventListener('click', () => { closeModal('profileModal'); startCreatePlaylist(); });
   $('#profOpenOffline').addEventListener('click', () => { closeModal('profileModal'); setNav('offline'); });
   $('#profLogoutBtn').addEventListener('click', async () => {

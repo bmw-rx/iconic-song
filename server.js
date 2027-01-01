@@ -688,35 +688,49 @@ function mapAudiusTrack(t, moodLabel) {
     downloadable: true
   };
 }
-async function fetchAudiusTracks(moodLabel, query, limit = 10) {
+async function fetchAudiusTracksRaw(moodLabel, query, limit = 100, offset = 0) {
   let url;
+  const safeLimit = Math.max(1, Math.min(100, Number(limit) || 100));
+  const safeOffset = Math.max(0, Number(offset) || 0);
   if (query) {
     url = new URL('https://api.audius.co/v1/tracks/search');
-    url.search = new URLSearchParams({ query, app_name: AUDIUS_APP }).toString();
+    url.search = new URLSearchParams({
+      query,
+      limit: String(safeLimit),
+      offset: String(safeOffset),
+      app_name: AUDIUS_APP
+    }).toString();
   } else {
     url = new URL('https://api.audius.co/v1/tracks/trending');
     const genre = AUDIUS_MOOD_GENRES[moodLabel] || '';
-    const params = { app_name: AUDIUS_APP };
+    const params = { limit: String(safeLimit), app_name: AUDIUS_APP };
     if (genre) params.genre = genre;
     url.search = new URLSearchParams(params).toString();
   }
-  const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(9000) });
-  if (!res.ok) return [];
+  const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
+  if (!res.ok) return { tracks: [], rawCount: 0 };
   const data = await res.json();
-  return (Array.isArray(data.data) ? data.data : [])
-    .filter(t => t.id && t.title && t.user?.name && Number(t.duration) >= 95 && Number(t.duration) <= 450 && !BAD_AUDIUS_RE.test(t.title))
-    .slice(0, limit)
+  const raw = Array.isArray(data.data) ? data.data : [];
+  const tracks = raw
+    .filter(t => t.id && t.title && t.user?.name && Number(t.duration) >= 45 && Number(t.duration) <= 900 && !BAD_AUDIUS_RE.test(t.title))
     .map(t => mapAudiusTrack(t, moodLabel));
+  return { tracks, rawCount: raw.length };
+}
+async function fetchAudiusTracks(moodLabel, query, limit = 100, offset = 0) {
+  const { tracks } = await fetchAudiusTracksRaw(moodLabel, query, limit, offset);
+  return tracks.slice(0, limit);
 }
 function dedupeTracks(list) {
-  const seen = new Set();
+  const seenIds = new Set();
+  const seenKeys = new Set();
   const out = [];
   for (const t of list) {
-    const key = (t.title + '|' + t.artist).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40);
-    if (!seen.has(key)) {
-      seen.add(key);
-      out.push(t);
-    }
+    const idKey = String(t.id || '');
+    const key = (t.title + '|' + t.artist).toLowerCase().replace(/\s+/g, ' ').trim();
+    if ((idKey && seenIds.has(idKey)) || seenKeys.has(key)) continue;
+    if (idKey) seenIds.add(idKey);
+    seenKeys.add(key);
+    out.push(t);
   }
   return out;
 }
@@ -759,28 +773,55 @@ app.get('/api/catalog', async (req, res) => {
   const rawMood = String(req.query.mood || 'All').trim();
   const mood = ['All', 'Bongo', 'Afrobeats', 'Amapiano', 'Chill', 'Hip-hop'].includes(rawMood) ? rawMood : 'All';
   const query = String(req.query.q || '').trim().replace(/\s+/g, ' ').slice(0, 80);
-  const cacheKey = 'full|' + mood + '|' + query.toLowerCase();
+  const offset = Math.max(0, Math.min(500, parseInt(String(req.query.offset || '0'), 10) || 0));
+  const cacheKey = 'full|' + mood + '|' + query.toLowerCase() + '|' + offset;
   const hit = catalogCache.get(cacheKey);
   if (hit && hit.expires > Date.now()) return res.json(hit.value);
 
   try {
     let tracks = [];
+    let hasMore = false;
     if (query.length >= 2) {
-      tracks = dedupeTracks(await fetchAudiusTracks(mood, query, 20));
+      const primary = await fetchAudiusTracksRaw(mood, query, 100, offset);
+      let combined = [...primary.tracks];
+      hasMore = primary.rawCount >= 100;
+
+      // For multi-word searches on page 1, also query individual distinctive tokens
+      // and strictly keep only tracks whose title or artist actually contains that word.
+      if (offset === 0) {
+        const tokens = query.toLowerCase().split(/\s+/).filter(w => w.length >= 4).slice(0, 2);
+        if (tokens.length >= 2) {
+          const extra = await Promise.allSettled(
+            tokens.map(tok => fetchAudiusTracksRaw(mood, tok, 100, 0).then(r => ({ tok, tracks: r.tracks })))
+          );
+          for (const s of extra) {
+            if (s.status !== 'fulfilled') continue;
+            const tok = s.value.tok;
+            const filtered = s.value.tracks.filter(t =>
+              (t.title + ' ' + t.artist).toLowerCase().includes(tok)
+            );
+            combined.push(...filtered);
+          }
+        }
+      }
+      tracks = dedupeTracks(combined);
     } else {
       const queries = AUDIUS_MOOD_QUERIES[mood] || AUDIUS_MOOD_QUERIES.All;
-      const tasks = queries.map(q => fetchAudiusTracks(mood, q, 5));
-      if (['All', 'Chill', 'Hip-hop'].includes(mood)) tasks.push(fetchAudiusTracks(mood, '', 8));
+      const tasks = queries.map(q => fetchAudiusTracks(mood, q, 20, offset));
+      if (['All', 'Chill', 'Hip-hop'].includes(mood) && offset === 0) {
+        tasks.push(fetchAudiusTracks(mood, '', 20, 0));
+      }
       const settled = await Promise.allSettled(tasks);
       const list = [];
       for (const s of settled) {
         if (s.status === 'fulfilled') list.push(...s.value);
       }
-      tracks = dedupeTracks(list).slice(0, 24);
+      tracks = dedupeTracks(list).slice(0, 60);
+      hasMore = tracks.length >= 40 && offset < 120;
     }
-    const payload = { tracks, mood, query };
+    const payload = { tracks, mood, query, offset, hasMore };
     if (tracks.length) {
-      if (catalogCache.size > 60) catalogCache.clear();
+      if (catalogCache.size > 80) catalogCache.clear();
       catalogCache.set(cacheKey, { value: payload, expires: Date.now() + 15 * 60 * 1000 });
     }
     res.json(payload);
