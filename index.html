@@ -728,7 +728,7 @@ a{color:inherit}
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
         NCS Catalog
       </button>
-      <button class="nav-item" type="button" id="installAppBtn" hidden>
+      <button class="nav-item" type="button" id="installAppBtn">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
         Install app
       </button>
@@ -797,6 +797,10 @@ a{color:inherit}
               <button class="btn btn-secondary" type="button" id="heroShareBtn">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
                 Share
+              </button>
+              <button class="btn btn-secondary" type="button" id="heroInstallBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+                Install app
               </button>
             </div>
           </div>
@@ -1193,6 +1197,7 @@ a{color:inherit}
     <div class="profile-links">
       <button class="btn btn-secondary" type="button" id="profCreatePl">New playlist</button>
       <button class="btn btn-secondary" type="button" id="profOpenOffline">Offline songs</button>
+      <button class="btn btn-secondary" type="button" id="profInstallBtn">Install app</button>
       <a class="btn btn-secondary" href="/admin" id="profAdminLink" hidden>Admin panel</a>
       <button class="btn btn-danger" type="button" id="profLogoutBtn">Log out</button>
     </div>
@@ -1284,6 +1289,37 @@ a{color:inherit}
       <button class="btn btn-primary" type="submit" id="plCreateSubmit">Create playlist</button>
     </div>
   </form>
+</div>
+
+<!-- Install App (PWA) Modal -->
+<div class="modal-layer" id="installModal" role="dialog" aria-modal="true" aria-labelledby="installTitle" hidden>
+  <div class="modal-panel">
+    <div class="modal-head">
+      <h2 id="installTitle">Install ICONIC SONG</h2>
+      <button class="icon-btn" type="button" data-close="installModal" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <p class="modal-desc" id="installModalIntro">Weka ICONIC SONG kwenye simu au kompyuta yako kama app kamili ili ufungue haraka na kusikiliza nyimbo offline.</p>
+    <div id="installStepsBox" style="display:grid;gap:10px;font-size:13px;line-height:1.55;color:#d6dce8">
+      <div style="padding:12px 14px;border-radius:12px;background:var(--bg);border:1px solid var(--border)">
+        <b style="color:var(--accent);display:block;margin-bottom:4px">Android (Chrome / Edge)</b>
+        Bonyeza menyu (<b>⋮</b>) juu kulia → chagua <b>Install app</b> au <b>Add to Home screen</b>.
+      </div>
+      <div style="padding:12px 14px;border-radius:12px;background:var(--bg);border:1px solid var(--border)">
+        <b style="color:var(--accent);display:block;margin-bottom:4px">iPhone / iPad (Safari)</b>
+        Bonyeza kitufe cha <b>Share</b> chini → chagua <b>Add to Home Screen</b> → bonyeza <b>Add</b>.
+      </div>
+      <div style="padding:12px 14px;border-radius:12px;background:var(--bg);border:1px solid var(--border)">
+        <b style="color:var(--accent);display:block;margin-bottom:4px">Kompyuta (Chrome / Edge)</b>
+        Bonyeza alama ya <b>Install</b> kwenye upau wa juu wa link (address bar).
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" type="button" id="installCopyLinkBtn">Copy link</button>
+      <button class="btn btn-primary" type="button" data-close="installModal">Done</button>
+    </div>
+  </div>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1481,9 +1517,11 @@ a{color:inherit}
   }
   function shareTrack(track) {
     if (!track) { shareLink(location.origin, 'ICONIC SONG'); return; }
-    const url = track.source === 'uploaded'
-      ? location.origin + '/?song=' + encodeURIComponent(track.id)
-      : (track.externalUrl || (location.origin + '/?q=' + encodeURIComponent(track.title)));
+    const params = new URLSearchParams({ song: String(track.id) });
+    if (track.source !== 'uploaded' && track.title) {
+      params.set('q', track.title);
+    }
+    const url = location.origin + '/?' + params.toString();
     shareLink(url, `${track.title} — ${track.artist} (ICONIC SONG)`);
   }
 
@@ -2680,14 +2718,54 @@ a{color:inherit}
     } catch {}
   }
 
-  // PWA install prompt
+  // PWA install prompt (always visible until installed; falls back to guided steps on iOS/Firefox/iframe)
   let installPrompt = null;
-  const installBtn = $('#installAppBtn');
-  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; installBtn.hidden = false; });
-  window.addEventListener('appinstalled', () => { installBtn.hidden = true; installPrompt = null; });
-  installBtn.addEventListener('click', async () => {
-    if (installPrompt) { installPrompt.prompt(); try { await installPrompt.userChoice; } catch {} installPrompt = null; installBtn.hidden = true; }
+  const installBtns = ['#installAppBtn', '#heroInstallBtn', '#profInstallBtn'].map(s => $(s)).filter(Boolean);
+  const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  const syncInstallButtons = () => {
+    const installed = isStandalone();
+    installBtns.forEach(b => { b.hidden = installed; });
+  };
+  syncInstallButtons();
+
+  async function triggerInstallApp() {
+    if (isStandalone()) { toast('App tayari imewekwa kwenye kifaa chako.'); return; }
+    if (installPrompt) {
+      installPrompt.prompt();
+      try {
+        const res = await installPrompt.userChoice;
+        if (res && res.outcome === 'accepted') {
+          toast('ICONIC SONG inawekwa kwenye kifaa chako...');
+          installPrompt = null;
+          installBtns.forEach(b => { b.hidden = true; });
+          return;
+        }
+      } catch {}
+      installPrompt = null;
+      return;
+    }
+    const inIframe = window.self !== window.top;
+    $('#installModalIntro').textContent = inIframe
+      ? 'Fungua link ya app kwenye browser mpya (tab) kisha fuata hatua hizi ili kuweka app kwenye simu au kompyuta yako.'
+      : 'Weka ICONIC SONG kwenye simu au kompyuta yako kama app kamili ili ufungue haraka na kusikiliza nyimbo offline.';
+    openModal('installModal');
+  }
+
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    installPrompt = e;
+    syncInstallButtons();
   });
+  window.addEventListener('appinstalled', () => {
+    installPrompt = null;
+    installBtns.forEach(b => { b.hidden = true; });
+    toast('App imewekwa! Unaweza kuifungua kutoka Home screen.');
+  });
+  installBtns.forEach(b => b.addEventListener('click', () => {
+    if (b.id === 'profInstallBtn') closeModal('profileModal');
+    triggerInstallApp();
+  }));
+  $('#installCopyLinkBtn').addEventListener('click', () => shareLink(location.origin, 'ICONIC SONG'));
 
   // Boot
   (async () => {
@@ -2695,18 +2773,36 @@ a{color:inherit}
     await refreshAuth();
     if (playlistToken) { await initPlaylistPage(); return; }
     await loadUploadedSongs();
-    const initialQ = new URLSearchParams(location.search).get('q') || '';
-    if (initialQ) {
+    const sp = new URLSearchParams(location.search);
+    const initialQ = sp.get('q') || '';
+    const wantedSong = sp.get('song') || '';
+    if (initialQ && !wantedSong) {
       searchTerm = initialQ;
       searchInput.value = initialQ;
       searchClear.hidden = false;
     }
     await loadCatalog('All', initialQ);
     initOptionalFeatures();
-    const wantedSong = new URLSearchParams(location.search).get('song');
     if (wantedSong) {
-      const idx = uploadedSongs.findIndex(s => String(s.id) === String(wantedSong));
-      if (idx >= 0) playFromQueue([...uploadedSongs, ...catalogTracks], idx);
+      const allTracks = [...uploadedSongs, ...catalogTracks];
+      let idx = allTracks.findIndex(s => String(s.id) === String(wantedSong));
+      if (idx >= 0) {
+        playFromQueue(allTracks, idx);
+        openNowPlaying();
+      } else {
+        const offIdx = offlineTracks.findIndex(s => String(s.id) === String(wantedSong));
+        if (offIdx >= 0) {
+          playFromQueue(offlineTracks, offIdx);
+          openNowPlaying();
+        } else if (catalogTracks.length) {
+          playFromQueue(allTracks, uploadedSongs.length);
+          openNowPlaying();
+        }
+      }
+      if (initialQ) {
+        // Reload full browse catalog behind the player so the home feed stays rich.
+        loadCatalog('All', '');
+      }
     }
   })();
 })();
