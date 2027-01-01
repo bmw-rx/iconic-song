@@ -103,4 +103,50 @@ fetch('/api/songs').then(r=>r.ok?r.json():{songs:[]}).then(d=>{
  if(uploaded.length){songs=uploaded.concat(songs);render();}
 }).catch(()=>{});
 </script>
+
+<style>
+.add-song-btn{border:0;border-radius:11px;padding:10px 13px;background:linear-gradient(110deg,#75f0d0,#a8f4ca);color:#071311;font-size:11px;font-weight:900;white-space:nowrap}
+.add-song-layer{display:none;position:fixed;inset:0;z-index:40;background:#030611d9;backdrop-filter:blur(12px);place-items:center;padding:16px}
+.add-song-layer.open{display:grid}.add-song-panel{width:min(460px,100%);max-height:90vh;overflow:auto;background:#141b30;border:1px solid #75f0d055;border-radius:18px;padding:21px;box-shadow:0 25px 80px #000a}
+.add-song-panel h2{font:700 21px 'Space Grotesk';margin:0 0 6px}.add-song-panel p{font-size:11px;color:#aab3ca;line-height:1.6}
+.add-song-panel label{display:block;font-size:11px;color:#c4cce0;margin:12px 0 6px}.add-song-panel input,.add-song-panel select{width:100%;padding:11px;background:#090f20;border:1px solid #293451;border-radius:9px;color:#fff;outline:none}
+.add-song-actions{display:flex;gap:9px;margin-top:16px}.add-song-actions button{flex:1;padding:11px;border-radius:9px;font-weight:800;font-size:11px}.add-cancel{background:#242c43}.add-submit{background:#75f0d0;color:#071311}.add-status{font-size:11px;color:#75f0d0;min-height:17px;margin-top:10px}
+@media(max-width:680px){.add-song-btn{padding:9px 10px;font-size:10px}}
+</style>
+<div class="add-song-layer" id="addSongLayer"><form class="add-song-panel" id="addSongForm">
+<h2>＋ Add a song</h2><p>Tafuta nyimbo kwenye search ya website, au ongeza audio file uliyo nayo na una haki ya kuishiriki. Player ya ICONIC SONG itacheza audio hiyo.</p>
+<label>Song title</label><input name="title" required maxlength="120" placeholder="Jina la wimbo">
+<label>Artist</label><input name="artist" required maxlength="120" placeholder="Jina la msanii">
+<label>Short caption</label><input name="caption" maxlength="300" placeholder="Maelezo mafupi (optional)">
+<label>Category</label><select name="mood"><option>Afrobeats</option><option>Amapiano</option><option>Bongo</option><option>Chill</option><option>Hip-hop</option><option>Other</option></select>
+<label>Audio file (MP3, M4A, AAC, OGG, WAV — max 25MB)</label><input name="audio" type="file" accept="audio/*" required>
+<label>Cover image (optional)</label><input name="cover" type="file" accept="image/jpeg,image/png,image/webp">
+<p><label style="display:flex;gap:8px;align-items:flex-start"><input name="rights" type="checkbox" required style="width:auto;margin-top:2px"> Nina haki au ruhusa ya kushiriki audio hii.</label></p>
+<div class="add-song-actions"><button type="button" class="add-cancel" id="cancelAddSong">Cancel</button><button class="add-submit" type="submit" id="submitAddSong">Add song</button></div>
+<div class="add-status" id="addSongStatus" role="status"></div>
+</form></div>
+<script>
+(()=>{
+ const top=document.querySelector('.top-actions');if(!top)return;
+ const add=document.createElement('button');add.className='add-song-btn';add.textContent='+ Add song';top.insertBefore(add,top.querySelector('.avatar'));
+ const layer=document.querySelector('#addSongLayer'),form=document.querySelector('#addSongForm');
+ const close=()=>layer.classList.remove('open');add.addEventListener('click',()=>{layer.classList.add('open');document.querySelector('#addSongStatus').textContent=''});
+ document.querySelector('#cancelAddSong').addEventListener('click',close);
+ layer.addEventListener('click',e=>{if(e.target===layer)close()});
+ form.addEventListener('submit',async e=>{
+  e.preventDefault();const status=document.querySelector('#addSongStatus'),submit=document.querySelector('#submitAddSong');
+  if(!form.elements.rights.checked)return;
+  const data=new FormData(form);data.delete('rights');submit.disabled=true;submit.textContent='Uploading...';status.textContent='';
+  try{
+   const r=await fetch('/api/songs',{method:'POST',body:data});const d=await r.json();
+   if(!r.ok)throw new Error(d.error||'Upload imeshindikana.');
+   const s={...d.song,icon:'♫',bg:'linear-gradient(135deg,#1d776e,#31315c)',album:d.song.caption||'ICONIC SONG',duration:'',i:songs.length};
+   songs.unshift(s);songs.forEach((x,i)=>x.i=i);render();close();form.reset();
+   document.querySelector('#search').value='';setMood('All');document.querySelector('#trending').scrollIntoView({behavior:'smooth'});
+  }catch(err){status.textContent=err.message}
+  finally{submit.disabled=false;submit.textContent='Add song'}
+ });
+})();
+</script>
+
 </body></html>
