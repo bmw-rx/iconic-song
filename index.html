@@ -114,9 +114,12 @@ fetch('/api/songs').then(r=>r.ok?r.json():{songs:[]}).then(d=>{
 @media(max-width:680px){.add-song-btn{padding:9px 10px;font-size:10px}}
 </style>
 <div class="add-song-layer" id="addSongLayer"><form class="add-song-panel" id="addSongForm">
-<h2>＋ Add a song</h2><p>Tafuta nyimbo kwenye search ya website, au ongeza audio file uliyo nayo na una haki ya kuishiriki. Player ya ICONIC SONG itacheza audio hiyo.</p>
-<label>Song title</label><input name="title" required maxlength="120" placeholder="Jina la wimbo">
-<label>Artist</label><input name="artist" required maxlength="120" placeholder="Jina la msanii">
+<h2>＋ Add a song</h2><p>Tafuta taarifa za wimbo kupitia Toptu kwa kuweka YouTube URL. Kisha ongeza audio uliyo nayo na una haki ya kuishiriki; player ya ICONIC SONG itacheza audio hiyo.</p>
+<label>YouTube URL (Toptu metadata)</label><input id="toptuUrl" type="url" placeholder="https://www.youtube.com/watch?v=...">
+<button type="button" id="toptuLookup" class="add-submit" style="width:100%;margin-top:8px">Find song details with Toptu</button>
+<div id="toptuResult" class="add-status" role="status"></div>
+<label>Song title</label><input name="title" id="addSongTitle" required maxlength="120" placeholder="Jina la wimbo">
+<label>Artist / Channel</label><input name="artist" id="addSongArtist" required maxlength="120" placeholder="Jina la msanii">
 <label>Short caption</label><input name="caption" maxlength="300" placeholder="Maelezo mafupi (optional)">
 <label>Category</label><select name="mood"><option>Afrobeats</option><option>Amapiano</option><option>Bongo</option><option>Chill</option><option>Hip-hop</option><option>Other</option></select>
 <label>Audio file (MP3, M4A, AAC, OGG, WAV — max 25MB)</label><input name="audio" type="file" accept="audio/*" required>
@@ -130,9 +133,27 @@ fetch('/api/songs').then(r=>r.ok?r.json():{songs:[]}).then(d=>{
  const top=document.querySelector('.top-actions');if(!top)return;
  const add=document.createElement('button');add.className='add-song-btn';add.textContent='+ Add song';top.insertBefore(add,top.querySelector('.avatar'));
  const layer=document.querySelector('#addSongLayer'),form=document.querySelector('#addSongForm');
- const close=()=>layer.classList.remove('open');add.addEventListener('click',()=>{layer.classList.add('open');document.querySelector('#addSongStatus').textContent=''});
+ const close=()=>layer.classList.remove('open');add.addEventListener('click',()=>{layer.classList.add('open');document.querySelector('#addSongStatus').textContent='';document.querySelector('#toptuResult').textContent=''});
  document.querySelector('#cancelAddSong').addEventListener('click',close);
  layer.addEventListener('click',e=>{if(e.target===layer)close()});
+ document.querySelector('#toptuLookup').addEventListener('click',async()=>{
+  const url=document.querySelector('#toptuUrl').value.trim(),out=document.querySelector('#toptuResult'),button=document.querySelector('#toptuLookup');
+  if(!url){out.textContent='Weka YouTube URL kwanza.';return}
+  button.disabled=true;button.textContent='Searching Toptu...';out.textContent='';
+  try{
+   const r=await fetch('/api/toptu/metadata?url='+encodeURIComponent(url));const d=await r.json();
+   if(!r.ok)throw new Error(d.error||'Toptu lookup failed.');
+   const root=d.metadata||{};
+   const candidates=[root,root.data,root.video,root.result,root.info].filter(x=>x&&typeof x==='object');
+   const pick=keys=>{for(const obj of candidates)for(const k of keys)if(typeof obj[k]==='string'&&obj[k].trim())return obj[k].trim();return ''};
+   const title=pick(['title','name','videoTitle','video_title']);
+   const artist=pick(['channel','channelTitle','channel_title','author','uploader','artist']);
+   if(title)form.elements.title.value=title;
+   if(artist)form.elements.artist.value=artist;
+   out.textContent=(title?'Title: '+title:'Taarifa zimepatikana. Jaza title')+(artist?' · Artist: '+artist:'')+' · Video ID: '+d.videoId+'. Chagua audio yenye ruhusa yako hapa chini.';
+  }catch(err){out.textContent=err.message}
+  finally{button.disabled=false;button.textContent='Find song details with Toptu'}
+ });
  form.addEventListener('submit',async e=>{
   e.preventDefault();const status=document.querySelector('#addSongStatus'),submit=document.querySelector('#submitAddSong');
   if(!form.elements.rights.checked)return;
