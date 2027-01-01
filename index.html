@@ -52,6 +52,9 @@ body{background:radial-gradient(ellipse at 78% 5%,#24205255,transparent 34%),rad
 <section class="section"><div class="section-head"><h3>Browse by mood</h3><button class="see-all" onclick="setMood('All')">View all</button></div><div class="chips" id="moods"><button class="chip active" data-mood="All">All vibes</button><button class="chip" data-mood="Afrobeats">Afrobeats</button><button class="chip" data-mood="Amapiano">Amapiano</button><button class="chip" data-mood="Bongo">Bongo Flava</button><button class="chip" data-mood="Chill">Chill</button><button class="chip" data-mood="Hip-hop">Hip-hop</button></div></section>
 <section class="section" id="trending"><div class="section-head"><h3>Trending right now</h3><button class="see-all">Made for your mood ↗</button></div><div class="cards" id="cards"></div><div class="empty" id="empty">No songs found. Try another search.</div></section>
 <section class="section"><div class="section-head"><h3>Popular tracks</h3><button class="see-all">See all</button></div><div class="list" id="tracklist"></div></section>
+<section class="section" id="youtube"><div class="section-head"><h3>YouTube music</h3><span class="see-all" id="ytHint">Inapakia...</span></div>
+<form class="yt-search" id="ytSearchForm"><input id="ytQuery" type="search" maxlength="80" placeholder="Tafuta nyimbo kwenye YouTube..." aria-label="Tafuta nyimbo kwenye YouTube"><button type="submit" class="yt-btn" id="ytBtn">Tafuta</button></form>
+<div class="cards" id="ytCards"></div></section>
 </main></div>
 <footer class="player"><div class="now"><div class="now-art" id="nowArt" style="background:linear-gradient(135deg,#8b5cf6,#272044)">♫</div><div><div class="now-title" id="nowTitle">Choose a track</div><div class="now-artist" id="nowArtist">ICONIC SONG playlist</div></div><button class="heart" id="like" aria-label="Like">♡</button></div><div class="controls"><div class="control-buttons"><button aria-label="Shuffle">⤨</button><button aria-label="Previous" onclick="prevTrack()">|◀</button><button class="play-main" id="playBtn" aria-label="Play" onclick="togglePlay()">▶</button><button aria-label="Next" onclick="nextTrack()">▶|</button><button aria-label="Repeat">↻</button></div><div class="progress"><span id="elapsed">0:00</span><div class="bar" id="progressBar"><div class="bar-fill" id="barFill"></div></div><span id="total">3:24</span></div></div><div class="volume"><span>◖</span><div class="bar"><div class="bar-fill" style="width:70%"></div></div></div></footer>
 <script>
@@ -264,6 +267,71 @@ fetch('/api/songs').then(r=>r.ok?r.json():{songs:[]}).then(d=>{
    status.textContent='"'+d.song.title+'" imeongezwa kwenye library yako.';
   }catch(err){btn.disabled=false;btn.textContent='+ Add';status.textContent=err.message}
  });
+})();
+</script>
+
+<style>
+.yt-search{display:flex;gap:9px;margin-bottom:14px}
+.yt-search input{flex:1;min-width:0;padding:11px 13px;background:#11162a;border:1px solid #a4b8ff1b;border-radius:11px;color:#fff;outline:none;font-size:12px}
+.yt-search input:focus{border-color:#75f0d077;box-shadow:0 0 0 3px #75f0d012}
+.yt-btn{padding:0 16px;border-radius:11px;background:linear-gradient(110deg,#75f0d0,#a8f4ca);color:#071311;font-size:11px;font-weight:900;white-space:nowrap}
+.yt-btn:disabled{opacity:.55;cursor:default}
+.yt-card:focus-visible{outline:2px solid #75f0d0;outline-offset:2px}
+.yt-dur{position:absolute;left:8px;bottom:8px;z-index:2;background:#000000a8;color:#fff;font-size:10px;font-weight:700;padding:3px 6px;border-radius:6px}
+.yt-layer{display:none;position:fixed;inset:0;z-index:50;background:#030611e3;backdrop-filter:blur(12px);place-items:center;padding:16px}
+.yt-layer.open{display:grid}
+.yt-panel{width:min(760px,100%);background:#141b30;border:1px solid #75f0d055;border-radius:18px;padding:16px;box-shadow:0 25px 80px #000a}
+.yt-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.yt-head h2{font:700 15px 'Space Grotesk';margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.yt-close{background:none;color:#aeb7ca;font-size:23px;padding:2px 6px}
+.yt-frame{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000}
+.yt-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.yt-watch{display:inline-block;margin-top:10px;color:#75f0d0;font-size:11px;text-decoration:none}
+@media(max-width:680px){.yt-search input{font-size:11px;padding:10px 11px}.yt-btn{padding:0 12px;font-size:10px}.yt-panel{padding:12px}}
+</style>
+<div class="yt-layer" id="ytLayer" role="dialog" aria-modal="true" aria-labelledby="ytPlayerTitle">
+ <div class="yt-panel">
+  <div class="yt-head"><h2 id="ytPlayerTitle">YouTube</h2><button type="button" class="yt-close" id="ytClose" aria-label="Funga">×</button></div>
+  <div class="yt-frame"><iframe id="ytFrame" title="YouTube player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+  <a class="yt-watch" id="ytWatch" href="#" target="_blank" rel="noopener noreferrer">Fungua kwenye YouTube ↗</a>
+ </div>
+</div>
+<script>
+(()=>{
+ const grid=document.querySelector('#ytCards'),form=document.querySelector('#ytSearchForm'),input=document.querySelector('#ytQuery'),hint=document.querySelector('#ytHint'),btn=document.querySelector('#ytBtn');
+ if(!grid||!form)return;
+ const layer=document.querySelector('#ytLayer'),frame=document.querySelector('#ytFrame'),titleEl=document.querySelector('#ytPlayerTitle'),watch=document.querySelector('#ytWatch');
+ const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ let items=[];
+ function closePlayer(){layer.classList.remove('open');frame.removeAttribute('src')}
+ function openPlayer(song){
+  titleEl.textContent=song.title;
+  watch.href=song.url;
+  frame.src='https://www.youtube.com/embed/'+encodeURIComponent(song.videoId)+'?autoplay=1&rel=0';
+  layer.classList.add('open');
+ }
+ document.querySelector('#ytClose').addEventListener('click',closePlayer);
+ layer.addEventListener('click',e=>{if(e.target===layer)closePlayer()});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&layer.classList.contains('open'))closePlayer()});
+ function render(list){
+  items=list;
+  grid.innerHTML=list.map((s,i)=>'<article class="music-card yt-card" data-i="'+i+'" tabindex="0" role="button" aria-label="Cheza '+esc(s.title)+'"><div class="cover">'+(s.thumbnail?'<img src="'+esc(s.thumbnail)+'" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover">':'<span class="cover-symbol">♫</span>')+(s.duration?'<span class="yt-dur">'+esc(s.duration)+'</span>':'')+'<span class="mini-play">▶</span></div><div class="card-title">'+esc(s.title)+'</div><div class="card-sub">'+esc(s.artist)+'</div></article>').join('');
+ }
+ grid.addEventListener('click',e=>{const card=e.target.closest('.yt-card');if(!card)return;const song=items[Number(card.dataset.i)];if(song)openPlayer(song)});
+ grid.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const card=e.target.closest('.yt-card');if(!card)return;e.preventDefault();const song=items[Number(card.dataset.i)];if(song)openPlayer(song)});
+ async function load(q){
+  hint.textContent='Inapakia...';btn.disabled=true;
+  try{
+   const r=await fetch('/api/youtube/songs'+(q?'?q='+encodeURIComponent(q):'')),d=await r.json();
+   if(!r.ok)throw new Error(d.error||'Imeshindikana kupata nyimbo za YouTube.');
+   if(!d.songs||!d.songs.length){grid.innerHTML='';hint.textContent='Hakuna nyimbo zilizopatikana.';return}
+   render(d.songs);
+   hint.textContent=(q?'Matokeo ya "'+q+'"':'Zinazopendwa sasa')+' · '+d.songs.length;
+  }catch(err){grid.innerHTML='';hint.textContent=err.message}
+  finally{btn.disabled=false}
+ }
+ form.addEventListener('submit',e=>{e.preventDefault();const q=input.value.trim();if(q&&q.length<2){hint.textContent='Weka maneno angalau 2 ya kutafuta.';return}load(q)});
+ load('');
 })();
 </script>
 
