@@ -1,6 +1,6 @@
 const CACHE = "app-v1";
 const AUDIO_CACHE = "iconic-offline-audio-v1";
-const FILES = ["./", "/offline.html", "/icons/icon-192.png"];
+const FILES = ["./", "/offline.html", "/icon-192.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));

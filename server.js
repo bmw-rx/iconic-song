@@ -976,10 +976,37 @@ app.get('/api/songs/:id/:kind', async (req,res,next) => {
   } catch(e){next(e);}
 });
 const distDir = path.join(__dirname, 'dist');
+const publicDir = path.join(__dirname, 'public');
 const webDir = fs.existsSync(path.join(distDir, 'index.html')) ? distDir : __dirname;
+const resolvePwaFile = name => {
+  const inWeb = path.join(webDir, name);
+  if (fs.existsSync(inWeb)) return inWeb;
+  return path.join(publicDir, name);
+};
+app.get('/manifest.json', (req, res) => {
+  res.type('application/manifest+json');
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile(resolvePwaFile('manifest.json'));
+});
+app.get('/manifest.webmanifest', (req, res) => {
+  res.type('application/manifest+json');
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile(resolvePwaFile('manifest.json'));
+});
+app.get('/sw.js', (req, res) => {
+  res.type('application/javascript; charset=UTF-8');
+  res.set('Cache-Control', 'no-cache');
+  res.set('Service-Worker-Allowed', '/');
+  res.sendFile(resolvePwaFile('sw.js'));
+});
+app.get('/offline.html', (req, res) => {
+  res.type('text/html; charset=UTF-8');
+  res.sendFile(resolvePwaFile('offline.html'));
+});
 app.get('/admin', (req,res) => res.sendFile(path.join(webDir, 'admin.html')));
 app.get('/playlist/:token', (req,res) => res.sendFile(path.join(webDir, 'index.html')));
 app.use(express.static(webDir));
+app.use(express.static(publicDir));
 app.use((err,req,res,next) => { console.error(err); if(err instanceof multer.MulterError) return res.status(400).json({error:err.code==='LIMIT_FILE_SIZE'?'File imezidi 25MB.':'Upload haikukubaliwa.'}); if(err.status) return res.status(err.status).json({error:err.message}); res.status(500).json({error:err.message==='Aina ya file hairuhusiwi.'?err.message:'Hitilafu ya server. Jaribu tena.'}); });
 const PORT = Number(process.env.PORT) || 3000;
 init().then(() => app.listen(PORT, '0.0.0.0', () => console.log('ICONIC SONG server ready on http://0.0.0.0:' + PORT))).catch(err => { console.error('Startup failed:', err); process.exit(1); });
