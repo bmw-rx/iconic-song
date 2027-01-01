@@ -394,11 +394,12 @@ a{color:inherit}
   position:absolute;inset:-40px;z-index:0;pointer-events:none;overflow:hidden;
 }
 .np-backdrop img{
-  width:100%;height:100%;object-fit:cover;filter:blur(64px) saturate(1.3);opacity:0.28;transform:scale(1.1);
+  width:100%;height:100%;object-fit:cover;filter:blur(76px) saturate(1.75);opacity:0.46;transform:scale(1.18);
+  transition:opacity .35s var(--ease);
 }
 .np-backdrop::after{
   content:'';position:absolute;inset:0;
-  background:radial-gradient(circle at 30% 25%,rgba(9,11,16,0.45) 0%,rgba(9,11,16,0.92) 72%,#090b10 100%);
+  background:radial-gradient(circle at 30% 22%,rgba(9,11,16,0.28) 0%,rgba(9,11,16,0.78) 68%,rgba(9,11,16,0.96) 100%);
 }
 .np-shell{
   position:relative;z-index:2;flex:1;display:flex;flex-direction:column;
@@ -407,37 +408,52 @@ a{color:inherit}
   overflow-y:auto;scrollbar-width:thin;
 }
 .np-handle{
-  width:42px;height:4px;border-radius:99px;background:rgba(255,255,255,0.22);
+  width:42px;height:4px;border-radius:99px;background:rgba(255,255,255,0.28);
   margin:0 auto 10px;display:none;flex-shrink:0;
 }
 .np-topbar{
   display:flex;align-items:center;justify-content:space-between;gap:12px;
   min-height:48px;margin-bottom:14px;flex-shrink:0;touch-action:none;
 }
-.np-top-meta{text-align:center;min-width:0;flex:1}
-.np-top-label{font-size:12px;font-weight:600;color:var(--accent);letter-spacing:0.01em}
-.np-top-sub{font-size:12px;color:var(--text-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-top-meta{
+  text-align:center;min-width:0;flex:1;max-width:260px;margin:0 auto;
+  padding:6px 14px;border-radius:999px;
+  background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.1);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+}
+.np-top-label{font-size:11px;font-weight:700;color:var(--accent);letter-spacing:0.06em;text-transform:uppercase}
+.np-top-sub{font-size:11px;color:rgba(244,246,251,0.74);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .np-top-btn{
   width:44px;height:44px;border-radius:50%;display:grid;place-items:center;
-  color:var(--text);background:rgba(255,255,255,0.06);flex-shrink:0;
+  color:var(--text);background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.09);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);flex-shrink:0;
   transition:background .16s var(--ease),transform .16s var(--ease);
 }
-.np-top-btn:hover{background:rgba(255,255,255,0.12)}
+.np-top-btn:hover{background:rgba(255,255,255,0.16)}
 .np-top-btn:active{transform:scale(0.95)}
 .np-body{
   flex:1;display:grid;grid-template-columns:minmax(280px,420px) minmax(0,1fr);
-  align-items:center;gap:clamp(28px,5vw,64px);padding:8px 0 18px;min-height:0;
+  align-items:center;gap:clamp(24px,5vw,64px);padding:8px 0 18px;min-height:0;
 }
 .np-art-stage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
 .np-art-frame{
-  width:100%;max-width:410px;aspect-ratio:1;border-radius:22px;overflow:hidden;
+  width:100%;max-width:410px;aspect-ratio:1;border-radius:26px;overflow:hidden;
   background:linear-gradient(145deg,#1d2434,#0e1118);
-  border:1px solid rgba(255,255,255,0.12);
-  box-shadow:0 32px 80px rgba(0,0,0,0.58);
-  transition:transform .32s var(--ease);
+  border:1px solid rgba(255,255,255,0.16);
+  box-shadow:0 36px 90px rgba(0,0,0,0.62),0 0 0 1px rgba(255,255,255,0.04);
+  transition:transform .36s cubic-bezier(0.22,1,0.36,1),box-shadow .36s var(--ease);
 }
 .np-art-frame img{width:100%;height:100%;object-fit:cover}
-.np-sheet.is-paused .np-art-frame{transform:scale(0.94)}
+.np-sheet.is-paused .np-art-frame{transform:scale(0.92);box-shadow:0 18px 44px rgba(0,0,0,0.48)}
+.np-glass-deck{
+  background:rgba(20,24,35,0.52);
+  border:1px solid rgba(255,255,255,0.12);
+  border-radius:24px;
+  padding:18px 20px 16px;
+  backdrop-filter:blur(26px) saturate(1.4);-webkit-backdrop-filter:blur(26px) saturate(1.4);
+  box-shadow:0 18px 48px rgba(0,0,0,0.32),inset 0 1px 0 rgba(255,255,255,0.08);
+  display:flex;flex-direction:column;gap:14px;
+}
 .np-controls-col{display:flex;flex-direction:column;gap:22px;min-width:0}
 .np-track-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
 .np-title-wrap{min-width:0;flex:1}
@@ -677,7 +693,14 @@ button.pstat:hover{border-color:rgba(94,242,200,0.4);background:var(--surface)}
   .track-row{grid-template-columns:22px 42px minmax(0,1fr) auto;gap:8px;padding:9px 2px}
   .track-dur{display:none}
   .track-actions .hide-sm{display:none}
-  .player{inset:auto 0 58px 0;height:64px;grid-template-columns:minmax(0,1fr) auto;padding:0 12px;gap:10px}
+  .player{
+    inset:auto 10px 64px 10px;height:62px;border-radius:18px;
+    background:rgba(18,22,32,0.82);backdrop-filter:blur(26px) saturate(1.5);-webkit-backdrop-filter:blur(26px) saturate(1.5);
+    border:1px solid rgba(255,255,255,0.12);
+    box-shadow:0 14px 36px rgba(0,0,0,0.48),inset 0 1px 0 rgba(255,255,255,0.08);
+    grid-template-columns:minmax(0,1fr) auto;padding:0 12px 0 9px;gap:10px;overflow:hidden;
+  }
+  .player .now-art{width:44px;height:44px;border-radius:11px}
   .player-right,.progress-row,#shuffleBtn,#repeatBtn,#prevBtn,#playerLikeBtn{display:none}
   .player-center{width:auto}
   .ctrl-row{gap:4px}
@@ -1078,36 +1101,38 @@ button.pstat:hover{border-color:rgba(94,242,200,0.4);background:var(--surface)}
           </button>
         </div>
 
-        <div class="np-seek-wrap">
-          <input class="np-seek-input" id="npSeekSlider" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek position">
-          <div class="np-times tabular">
-            <span id="npElapsed">0:00</span>
-            <span id="npDuration">0:00</span>
+        <div class="np-glass-deck">
+          <div class="np-seek-wrap">
+            <input class="np-seek-input" id="npSeekSlider" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek position">
+            <div class="np-times tabular">
+              <span id="npElapsed">0:00</span>
+              <span id="npDuration">0:00</span>
+            </div>
           </div>
-        </div>
 
-        <div class="np-transport">
-          <button class="np-ctrl" id="npShuffleBtn" type="button" aria-label="Shuffle" title="Shuffle">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
-          </button>
-          <button class="np-ctrl" id="npPrevBtn" type="button" aria-label="Previous song" title="Previous">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6V5zm3.5 7 9.5 6V6l-9.5 6z"/></svg>
-          </button>
-          <button class="np-ctrl np-skip" id="npBack10Btn" type="button" aria-label="Rewind 10 seconds" title="Back 10s">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><text x="12" y="15.2" text-anchor="middle" fill="currentColor" stroke="none" font-size="7.2" font-weight="700">10</text></svg>
-          </button>
-          <button class="np-play-big" id="npPlayBtn" type="button" aria-label="Play or pause">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>
-          </button>
-          <button class="np-ctrl np-skip" id="npFwd10Btn" type="button" aria-label="Forward 10 seconds" title="Forward 10s">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/><text x="12" y="15.2" text-anchor="middle" fill="currentColor" stroke="none" font-size="7.2" font-weight="700">10</text></svg>
-          </button>
-          <button class="np-ctrl" id="npNextBtn" type="button" aria-label="Next song" title="Next">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2V5zM5 18l9.5-6L5 6v12z"/></svg>
-          </button>
-          <button class="np-ctrl" id="npRepeatBtn" type="button" aria-label="Repeat" title="Repeat: Off">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
-          </button>
+          <div class="np-transport" style="max-width:none">
+            <button class="np-ctrl" id="npShuffleBtn" type="button" aria-label="Shuffle" title="Shuffle">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+            </button>
+            <button class="np-ctrl" id="npPrevBtn" type="button" aria-label="Previous song" title="Previous">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6V5zm3.5 7 9.5 6V6l-9.5 6z"/></svg>
+            </button>
+            <button class="np-ctrl np-skip" id="npBack10Btn" type="button" aria-label="Rewind 10 seconds" title="Back 10s">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><text x="12" y="15.2" text-anchor="middle" fill="currentColor" stroke="none" font-size="7.2" font-weight="700">10</text></svg>
+            </button>
+            <button class="np-play-big" id="npPlayBtn" type="button" aria-label="Play or pause">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>
+            </button>
+            <button class="np-ctrl np-skip" id="npFwd10Btn" type="button" aria-label="Forward 10 seconds" title="Forward 10s">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/><text x="12" y="15.2" text-anchor="middle" fill="currentColor" stroke="none" font-size="7.2" font-weight="700">10</text></svg>
+            </button>
+            <button class="np-ctrl" id="npNextBtn" type="button" aria-label="Next song" title="Next">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2V5zM5 18l9.5-6L5 6v12z"/></svg>
+            </button>
+            <button class="np-ctrl" id="npRepeatBtn" type="button" aria-label="Repeat" title="Repeat: Off">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+            </button>
+          </div>
         </div>
 
         <div class="np-options">
@@ -1733,7 +1758,7 @@ button.pstat:hover{border-color:rgba(94,242,200,0.4);background:var(--surface)}
     if (!track) return;
     $('#heroKicker').textContent = isPlaying ? 'Now playing' : 'Featured full track';
     $('#heroSubMeta').textContent = [track.mood || 'Music', isCachedOffline(track) ? 'Saved offline' : 'Full track', track.duration || ''].filter(Boolean).join(' · ');
-    $('#heroTitle').textContent = track.title;
+    $('#heroTitle').textContent = prettyTitle(track.title) || track.title;
     $('#heroDesc').textContent = `${track.artist}${track.album ? ' — ' + track.album : ''}`;
     $('#heroPlayLabel').textContent = isPlaying ? 'Pause' : 'Play now';
     const img = $('#heroArtImg');
@@ -1774,9 +1799,9 @@ button.pstat:hover{border-color:rgba(94,242,200,0.4);background:var(--surface)}
         bgImg.src = cover;
         bgImg.onerror = () => { bgImg.src = fb; };
       }
-      $('#npTopLabel').textContent = isPlaying ? 'Now playing' : 'Paused';
-      $('#npTopSub').textContent = [currentTrack.mood || 'Music', cached ? 'Saved offline' : 'Full track'].join(' · ');
-      $('#npTitle').textContent = currentTrack.title;
+      $('#npTopLabel').textContent = 'ICONIC SONG';
+      $('#npTopSub').textContent = [isPlaying ? 'Playing' : 'Paused', currentTrack.mood || 'Music', cached ? 'Offline' : 'Full track'].join(' · ');
+      $('#npTitle').textContent = prettyTitle(currentTrack.title) || currentTrack.title;
       $('#npArtist').textContent = currentTrack.artist;
       $('#npMetaLine').textContent = [currentTrack.album || currentTrack.mood || 'Music', currentTrack.duration || '', cached ? 'Saved offline' : 'Full track'].filter(Boolean).join(' · ');
 
@@ -1909,9 +1934,9 @@ button.pstat:hover{border-color:rgba(94,242,200,0.4);background:var(--surface)}
   function updatePlayerUI() {
     $('#playBtn').innerHTML = isPlaying ? PAUSE_SVG : PLAY_SVG;
     if (currentTrack) {
-      $('#nowTitle').textContent = currentTrack.title;
+      $('#nowTitle').textContent = prettyTitle(currentTrack.title) || currentTrack.title;
       $('#nowArtist').textContent = currentTrack.artist + (isCachedOffline(currentTrack) ? ' · Offline' : '');
-      $('#nowArt').innerHTML = `<img src="${esc(trackCover(currentTrack))}" alt="${esc(currentTrack.title)}" referrerpolicy="no-referrer" onerror="this.src='${fallbackCoverFor(currentTrack.id)}'">`;
+      $('#nowArt').innerHTML = `<img src="${esc(trackCover(currentTrack))}" alt="${esc(prettyTitle(currentTrack.title) || currentTrack.title)}" referrerpolicy="no-referrer" onerror="this.src='${fallbackCoverFor(currentTrack.id)}'">`;
       const fav = isFav(currentTrack);
       $('#playerLikeBtn').classList.toggle('liked', fav);
       $('#playerLikeBtn').innerHTML = fav ? HEART_FILLED : HEART_OUTLINE;
