@@ -2,7 +2,9 @@
 <html lang="sw">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#090a0f"><meta name="description" content="ICONIC SONG — discover your next favorite sound.">
+<meta name="theme-color" content="#070914"><meta name="description" content="ICONIC SONG — discover your next favorite sound.">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="ICONIC">
+<link rel="icon" type="image/png" href="/icons/icon-192.png"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <title>ICONIC SONG — Feel every beat</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -45,39 +47,59 @@ body{background:radial-gradient(ellipse at 78% 5%,#24205255,transparent 34%),rad
 <div class="app">
 <aside class="sidebar"><div class="brand"><span class="brand-mark">♫</span> ICONIC <span>SONG</span></div>
 <div class="nav-label">MENU</div><nav class="nav"><button class="active" data-nav="Home"><i>⌂</i>Home</button><button data-nav="Discover"><i>⌕</i>Discover</button><button data-nav="Library"><i>▤</i>Your Library</button><button data-nav="Favorites"><i>♡</i>Favorites</button></nav>
-<div class="nav-label" style="margin-top:32px">YOUR PLAYLISTS</div><nav class="nav"><button><i>＋</i>Create playlist</button><button><i>◷</i>Recently played</button><button><i>♫</i>Afro vibes</button></nav>
+<div class="nav-label" style="margin-top:32px">YOUR PLAYLISTS</div><nav class="nav" id="playlistNav"><button type="button" id="createPlaylistBtn"><i>+</i>Create playlist</button></nav>
 <div class="side-bottom"><b>Feel the music.</b><p>Your daily soundtrack starts here. Discover something new today.</p><button class="upgrade" onclick="document.querySelector('#trending').scrollIntoView({behavior:'smooth'})">Explore music ↗</button></div></aside>
 <main class="main"><header class="topbar"><div class="greeting"><small>FRIDAY, YOUR SOUNDTRACK IS READY</small><h1>Good music, good mood. <span style="color:var(--lime)">✦</span></h1></div><div class="top-actions"><label class="search"><span>⌕</span><input id="search" placeholder="Search songs, artists..."></label><div class="avatar">IS</div></div></header>
 <section class="hero"><div class="hero-copy"><div class="eyebrow">✦ YOUR MUSIC UNIVERSE</div><h2>Feel every<br>beat.</h2><p>Discover sounds that move you. From fresh discoveries to timeless favorites — your next vibe is waiting.</p><button class="primary" onclick="playTrack(0)">▶ &nbsp; Start listening</button></div><div class="hero-art"></div></section>
 <section class="section"><div class="section-head"><h3>Browse by mood</h3><button class="see-all" onclick="setMood('All')">View all</button></div><div class="chips" id="moods"><button class="chip active" data-mood="All">All vibes</button><button class="chip" data-mood="Afrobeats">Afrobeats</button><button class="chip" data-mood="Amapiano">Amapiano</button><button class="chip" data-mood="Bongo">Bongo Flava</button><button class="chip" data-mood="Chill">Chill</button><button class="chip" data-mood="Hip-hop">Hip-hop</button></div></section>
 <section class="section" id="trending"><div class="section-head"><h3>Trending right now</h3><button class="see-all">Made for your mood ↗</button></div><div class="cards" id="cards"></div><div class="empty" id="empty">No songs found. Try another search.</div></section>
 <section class="section"><div class="section-head"><h3>Popular tracks</h3><button class="see-all">See all</button></div><div class="list" id="tracklist"></div></section>
-<section class="section" id="youtube"><div class="section-head"><h3>YouTube music</h3><span class="see-all" id="ytHint">Inapakia...</span></div>
-<form class="yt-search" id="ytSearchForm"><input id="ytQuery" type="search" maxlength="80" placeholder="Tafuta nyimbo kwenye YouTube..." aria-label="Tafuta nyimbo kwenye YouTube"><button type="submit" class="yt-btn" id="ytBtn">Tafuta</button></form>
-<div class="cards" id="ytCards"></div></section>
+<section class="section" id="playlistsSection"><div class="section-head"><h3>Your playlists</h3><button class="see-all" type="button" id="createPlaylistBtn2">+ New playlist</button></div><div class="pl-grid" id="playlistGrid"></div></section>
+<section class="section" id="playlistView" hidden>
+ <div class="pl-head">
+  <div class="pl-cover" id="plCover">♫</div>
+  <div class="pl-info">
+   <div class="pl-kind">PLAYLIST</div>
+   <h2 id="plName">Playlist</h2>
+   <p class="pl-meta" id="plMeta"></p>
+   <div class="pl-actions">
+    <button class="primary" type="button" id="plPlayAll">▶ Play all</button>
+    <button class="ghost-btn" type="button" id="plShare">Share</button>
+    <button class="ghost-btn" type="button" id="plAddToggle" hidden>+ Add songs</button>
+    <button class="ghost-btn danger" type="button" id="plDelete" hidden>Delete</button>
+   </div>
+  </div>
+ </div>
+ <div class="add-status" id="plStatus" role="status"></div>
+ <div class="list" id="plTracks"></div>
+ <div class="pl-add" id="plAddBox" hidden><h4>Add songs from library</h4><div class="list" id="plLibrary"></div></div>
+</section>
 </main></div>
-<footer class="player"><div class="now"><div class="now-art" id="nowArt" style="background:linear-gradient(135deg,#8b5cf6,#272044)">♫</div><div><div class="now-title" id="nowTitle">Choose a track</div><div class="now-artist" id="nowArtist">ICONIC SONG playlist</div></div><button class="heart" id="like" aria-label="Like">♡</button></div><div class="controls"><div class="control-buttons"><button aria-label="Shuffle">⤨</button><button aria-label="Previous" onclick="prevTrack()">|◀</button><button class="play-main" id="playBtn" aria-label="Play" onclick="togglePlay()">▶</button><button aria-label="Next" onclick="nextTrack()">▶|</button><button aria-label="Repeat">↻</button></div><div class="progress"><span id="elapsed">0:00</span><div class="bar" id="progressBar"><div class="bar-fill" id="barFill"></div></div><span id="total">3:24</span></div></div><div class="volume"><span>◖</span><div class="bar"><div class="bar-fill" style="width:70%"></div></div></div></footer>
+<footer class="player"><div class="now"><div class="now-art" id="nowArt" style="background:linear-gradient(135deg,#8b5cf6,#272044)">♫</div><div><div class="now-title" id="nowTitle">Choose a track</div><div class="now-artist" id="nowArtist">ICONIC SONG playlist</div></div><button class="heart" id="like" aria-label="Like">♡</button><button class="heart" id="shareSong" aria-label="Share song" title="Share">↗</button></div><div class="controls"><div class="control-buttons"><button aria-label="Shuffle">⤨</button><button aria-label="Previous" onclick="prevTrack()">|◀</button><button class="play-main" id="playBtn" aria-label="Play" onclick="togglePlay()">▶</button><button aria-label="Next" onclick="nextTrack()">▶|</button><button aria-label="Repeat">↻</button></div><div class="progress"><span id="elapsed">0:00</span><div class="bar" id="progressBar"><div class="bar-fill" id="barFill"></div></div><span id="total">3:24</span></div></div><div class="volume"><span>◖</span><div class="bar"><div class="bar-fill" style="width:70%"></div></div></div></footer>
 <script>
-let songs=[
- {title:'Golden Hour',artist:'The Sunsets',mood:'Afrobeats',album:'Summer Frequencies',duration:'3:24',icon:'🌅',bg:'linear-gradient(135deg,#f6a65c,#8c3e64)',audio:''},
- {title:'Midnight Drive',artist:'Nova & Friends',mood:'Amapiano',album:'After Dark',duration:'4:02',icon:'🌃',bg:'linear-gradient(135deg,#4c6e91,#161b3a)'},
- {title:'Ocean Eyes',artist:'Mira Sol',mood:'Chill',album:'Blue Notes',duration:'3:48',icon:'🌊',bg:'linear-gradient(135deg,#4bb5c5,#173a63)'},
- {title:'Electric Dreams',artist:'Kairo',mood:'Hip-hop',album:'Neon City',duration:'2:59',icon:'⚡',bg:'linear-gradient(135deg,#b35de4,#3b1e68)'},
- {title:'Safari Nights',artist:'Juma Wave',mood:'Bongo',album:'New Horizons',duration:'3:36',icon:'🌴',bg:'linear-gradient(135deg,#e1a34f,#345b42)'},
- {title:'Soft Landing',artist:'Luna Grey',mood:'Chill',album:'Quiet Places',duration:'4:11',icon:'☁️',bg:'linear-gradient(135deg,#a5a9d7,#42446c)'},
- {title:'Pulse',artist:'The Rhythm Lab',mood:'Amapiano',album:'Motion',duration:'3:18',icon:'💿',bg:'linear-gradient(135deg,#dc6d79,#5a263e)'},
- {title:'New Day',artist:'Amara',mood:'Afrobeats',album:'Bloom',duration:'3:51',icon:'🌻',bg:'linear-gradient(135deg,#e9bd61,#9b5943)'}
-];let current=0,playing=false,progress=0,timer=null,mood='All';const audioPlayer=new Audio();audioPlayer.preload='metadata';audioPlayer.addEventListener('ended',()=>nextTrack());
+let songs=[];let current=0,playing=false,progress=0,timer=null,mood='All';const audioPlayer=new Audio();audioPlayer.preload='auto';audioPlayer.addEventListener('ended',()=>nextTrack());
 const cards=document.querySelector('#cards'),list=document.querySelector('#tracklist');
+function updateMediaSession(s){
+ if(!('mediaSession' in navigator))return;
+ try{navigator.mediaSession.metadata=new MediaMetadata({title:s.title,artist:s.artist,album:s.album||'ICONIC SONG',artwork:s.coverUrl?[{src:new URL(s.coverUrl,location.href).href,sizes:'512x512',type:/\.png(\?|$)/i.test(s.coverUrl)?'image/png':'image/jpeg'}]:[]})}catch(e){}
+}
+if('mediaSession' in navigator){
+ const setHandler=(name,fn)=>{try{navigator.mediaSession.setActionHandler(name,fn)}catch(e){}};
+ setHandler('play',()=>{if(!playing)togglePlay()});
+ setHandler('pause',()=>{if(playing)togglePlay()});
+ setHandler('previoustrack',()=>prevTrack());
+ setHandler('nexttrack',()=>nextTrack());
+ setHandler('seekto',e=>{if(Number.isFinite(e.seekTime))audioPlayer.currentTime=e.seekTime});
+}
 function escHTML(v){return String(v??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function render(){const q=document.querySelector('#search').value.toLowerCase();const filtered=songs.map((s,i)=>({...s,i})).filter(s=>(mood==='All'||s.mood===mood)&&((s.title+' '+s.artist+' '+s.mood).toLowerCase().includes(q)));cards.innerHTML=filtered.slice(0,4).map(s=>'<article class="music-card" onclick="playTrack('+s.i+')"><div class="cover" style="background:'+s.bg+'">'+(s.coverUrl?'<img src="'+s.coverUrl+'" alt="" style="width:100%;height:100%;object-fit:cover">':'<span class="cover-symbol">'+s.icon+'</span>')+'<span class="mini-play">▶</span></div><div class="card-title">'+escHTML(s.title)+'</div><div class="card-sub">'+escHTML(s.artist)+'</div></article>').join('');document.querySelector('#empty').style.display=filtered.length?'none':'block';list.innerHTML=filtered.map((s,n)=>'<div class="track"><div class="track-num">'+String(n+1).padStart(2,'0')+'</div><div class="track-art" style="background:'+s.bg+'">'+(s.coverUrl?'<img src="'+s.coverUrl+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:8px">':s.icon)+'</div><div><div class="track-name">'+escHTML(s.title)+'</div><div class="track-artist">'+escHTML(s.artist)+'</div></div><div class="track-album">'+escHTML(s.caption||s.album)+'</div><button class="track-play" onclick="playTrack('+s.i+')" aria-label="Play">▶</button><div class="duration">'+(s.duration||'—')+'</div></div>').join('')}
+function render(){const q=document.querySelector('#search').value.toLowerCase();const filtered=songs.map((s,i)=>({...s,i})).filter(s=>(mood==='All'||s.mood===mood)&&((s.title+' '+s.artist+' '+s.mood).toLowerCase().includes(q)));const playingClass=s=>s.i===current&&playing?' is-playing':'';cards.innerHTML=filtered.slice(0,4).map(s=>'<article class="music-card'+playingClass(s)+'" onclick="playTrack('+s.i+')"><div class="cover" style="background:'+s.bg+'">'+(s.coverUrl?'<img src="'+s.coverUrl+'" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover">':'<span class="cover-symbol">'+s.icon+'</span>')+(s.duration?'<span class="cover-dur">'+escHTML(s.duration)+'</span>':'')+'<span class="mini-play">▶</span></div><div class="card-title">'+escHTML(s.title)+'</div><div class="card-sub">'+escHTML(s.artist)+'</div></article>').join('');document.querySelector('#empty').style.display=filtered.length?'none':'block';list.innerHTML=filtered.map((s,n)=>'<div class="track'+playingClass(s)+'" onclick="playTrack('+s.i+')"><div class="track-num"><span class="track-index">'+String(n+1).padStart(2,'0')+'</span><span class="track-eq" aria-hidden="true"><i></i><i></i><i></i></span></div><div class="track-art" style="background:'+s.bg+'">'+(s.coverUrl?'<img src="'+s.coverUrl+'" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;border-radius:8px">':s.icon)+'</div><div class="track-main"><div class="track-name">'+escHTML(s.title)+'</div><div class="track-artist">'+escHTML(s.artist)+'</div></div><div class="track-album">'+escHTML(s.caption||s.album||'')+'</div><button class="track-play" onclick="event.stopPropagation();playTrack('+s.i+')" aria-label="Play '+escHTML(s.title)+'">▶</button><div class="duration">'+(s.duration||'—')+'</div></div>').join('');document.dispatchEvent(new Event('iconic:render'))}
 function setMood(m){mood=m;document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('active',c.dataset.mood===m));render()}
 document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>setMood(c.dataset.mood)));document.querySelector('#search').addEventListener('input',render);
-function playTrack(i){current=(i+songs.length)%songs.length;progress=0;const s=songs[current];document.querySelector('#nowTitle').textContent=s.title;document.querySelector('#nowArtist').textContent=s.artist;document.querySelector('#nowArt').textContent=s.icon||'♫';document.querySelector('#nowArt').style.background=s.bg||'#19243b';if(s.coverUrl){document.querySelector('#nowArt').innerHTML='<img src="'+s.coverUrl+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:9px">'}else document.querySelector('#nowArt').textContent=s.icon||'♫';playing=true;updatePlay();updateProgress();if(timer)clearInterval(timer);if(s.audioUrl){audioPlayer.src=s.audioUrl;audioPlayer.play().catch(()=>{playing=false;updatePlay()});document.querySelector('#total').textContent='--:--'}else{audioPlayer.pause();audioPlayer.removeAttribute('src');timer=setInterval(()=>{if(playing){progress+=1;updateProgress();if(progress>=204)nextTrack()}},1000)}}
-function updatePlay(){document.querySelector('#playBtn').textContent=playing?'Ⅱ':'▶'}
-function togglePlay(){if(!document.querySelector('#nowTitle').textContent||document.querySelector('#nowTitle').textContent==='Choose a track'){playTrack(0);return}playing=!playing;const s=songs[current];if(s&&s.audioUrl){if(playing)audioPlayer.play().catch(()=>{playing=false;updatePlay()});else audioPlayer.pause()}updatePlay()}
+function playTrack(i){current=(i+songs.length)%songs.length;progress=0;const s=songs[current];document.querySelector('#nowTitle').textContent=s.title;document.querySelector('#nowArtist').textContent=s.artist;const nowArt=document.querySelector('#nowArt');nowArt.style.background=s.bg||'#19243b';if(s.coverUrl){nowArt.innerHTML='<img src="'+s.coverUrl+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:9px">'}else{nowArt.textContent=s.icon||'♫'}playing=true;updatePlay();updateProgress();updateMediaSession(s);if(timer)clearInterval(timer);if(s.audioUrl){audioPlayer.src=s.audioUrl;audioPlayer.play().catch(()=>{playing=false;updatePlay()});document.querySelector('#total').textContent='--:--'}else{audioPlayer.pause();audioPlayer.removeAttribute('src');timer=setInterval(()=>{if(playing){progress+=1;updateProgress();if(progress>=204)nextTrack()}},1000)}render()}
+function updatePlay(){document.querySelector('#playBtn').textContent=playing?'Ⅱ':'▶';if('mediaSession' in navigator){try{navigator.mediaSession.playbackState=playing?'playing':'paused'}catch(e){}}}
+function togglePlay(){if(!document.querySelector('#nowTitle').textContent||document.querySelector('#nowTitle').textContent==='Choose a track'){playTrack(0);return}playing=!playing;const s=songs[current];if(s&&s.audioUrl){if(playing)audioPlayer.play().catch(()=>{playing=false;updatePlay()});else audioPlayer.pause()}updatePlay();render()}
 function nextTrack(){playTrack(current+1)}function prevTrack(){playTrack(current-1)}
-function updateProgress(){if(songs[current]&&songs[current].audioUrl&&Number.isFinite(audioPlayer.duration)){const d=audioPlayer.duration;document.querySelector('#barFill').style.width=(audioPlayer.currentTime/d*100)+'%';document.querySelector('#elapsed').textContent=Math.floor(audioPlayer.currentTime/60)+':'+String(Math.floor(audioPlayer.currentTime%60)).padStart(2,'0');document.querySelector('#total').textContent=Math.floor(d/60)+':'+String(Math.floor(d%60)).padStart(2,'0');return}const dur=204;document.querySelector('#barFill').style.width=(progress/dur*100)+'%';document.querySelector('#elapsed').textContent=Math.floor(progress/60)+':'+String(progress%60).padStart(2,'0')}
+function updateProgress(){if(songs[current]&&songs[current].audioUrl&&Number.isFinite(audioPlayer.duration)){const d=audioPlayer.duration;document.querySelector('#barFill').style.width=(audioPlayer.currentTime/d*100)+'%';document.querySelector('#elapsed').textContent=Math.floor(audioPlayer.currentTime/60)+':'+String(Math.floor(audioPlayer.currentTime%60)).padStart(2,'0');document.querySelector('#total').textContent=Math.floor(d/60)+':'+String(Math.floor(d%60)).padStart(2,'0');if('mediaSession' in navigator){try{navigator.mediaSession.setPositionState({duration:d,position:Math.min(audioPlayer.currentTime,d),playbackRate:1})}catch(e){}}return}const dur=204;document.querySelector('#barFill').style.width=(progress/dur*100)+'%';document.querySelector('#elapsed').textContent=Math.floor(progress/60)+':'+String(progress%60).padStart(2,'0')}
 audioPlayer.addEventListener('timeupdate',updateProgress);audioPlayer.addEventListener('loadedmetadata',updateProgress);document.querySelector('#progressBar').addEventListener('click',e=>{const r=e.currentTarget.getBoundingClientRect(),ratio=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));if(songs[current]&&songs[current].audioUrl&&Number.isFinite(audioPlayer.duration))audioPlayer.currentTime=ratio*audioPlayer.duration;else progress=Math.floor(ratio*204);updateProgress()});document.querySelector('#like').addEventListener('click',e=>{e.currentTarget.textContent=e.currentTarget.textContent==='♡'?'♥':'♡';e.currentTarget.style.color=e.currentTarget.textContent==='♥'?'#c7f36b':''});
 document.querySelectorAll('[data-nav]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-nav]').forEach(x=>x.classList.remove('active'));b.classList.add('active');if(b.dataset.nav==='Favorites')document.querySelector('#like').click();else if(b.dataset.nav==='Discover')document.querySelector('#trending').scrollIntoView({behavior:'smooth'});else window.scrollTo({top:0,behavior:'smooth'})}));
 render();
@@ -96,15 +118,17 @@ function openAuth(m){mode=m;overlay.classList.add('open');document.querySelector
 document.querySelector('#authClose').onclick=()=>overlay.classList.remove('open');overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.classList.remove('open')});
 document.querySelector('#loginTab').onclick=()=>openAuth('login');document.querySelector('#registerTab').onclick=()=>openAuth('register');
 async function refresh(){try{const r=await fetch('/api/me');const d=await r.json();me=d.user;if(me){btn.textContent='Account';btn.onclick=()=>{if(confirm('Umetoka kwenye akaunti?'))fetch('/api/logout',{method:'POST'}).then(()=>location.reload())};if(me.role==='admin'){let a=document.querySelector('#adminShortcut');if(!a){a=document.createElement('a');a.id='adminShortcut';a.className='admin-link';a.href='/admin';a.textContent='Admin ↗';document.querySelector('.top-actions').appendChild(a)}}}}catch(e){}}
-document.querySelector('#authForm').addEventListener('submit',async e=>{e.preventDefault();const message=document.querySelector('#authMessage'),submit=document.querySelector('#authSubmit');message.textContent='';submit.disabled=true;submit.textContent='Please wait...';try{const r=await fetch('/api/'+(mode==='login'?'login':'register'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:document.querySelector('#authEmail').value,password:document.querySelector('#authPassword').value})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Imeshindikana.');overlay.classList.remove('open');await refresh();if(d.user&&d.user.role==='admin')location.href='/admin';}catch(err){message.textContent=err.message}finally{submit.disabled=false;submit.textContent=mode==='login'?'Login':'Create account'}});
+document.querySelector('#authForm').addEventListener('submit',async e=>{e.preventDefault();const message=document.querySelector('#authMessage'),submit=document.querySelector('#authSubmit');message.textContent='';submit.disabled=true;submit.textContent='Please wait...';try{const r=await fetch('/api/'+(mode==='login'?'login':'register'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:document.querySelector('#authEmail').value,password:document.querySelector('#authPassword').value})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Imeshindikana.');overlay.classList.remove('open');await refresh();document.dispatchEvent(new Event('iconic:auth'));if(d.user&&d.user.role==='admin')location.href='/admin';}catch(err){message.textContent=err.message}finally{submit.disabled=false;submit.textContent=mode==='login'?'Login':'Create account'}});
 refresh();
 })();
 </script>
 
 <script>
-fetch('/api/songs').then(r=>r.ok?r.json():{songs:[]}).then(d=>{
- const uploaded=(d.songs||[]).map(s=>({...s,icon:'♫',bg:'linear-gradient(135deg,#1d776e,#31315c)',album:s.caption||'ICONIC SONG',duration:''}));
- if(uploaded.length){songs=uploaded.concat(songs);songs.forEach((s,i)=>s.i=i);render();}
+if(!location.pathname.startsWith('/playlist/'))fetch('/api/songs').then(r=>r.ok?r.json():{songs:[]}).then(d=>{
+ songs=(d.songs||[]).map(s=>({...s,icon:'♫',bg:'linear-gradient(135deg,#1d776e,#31315c)',album:s.caption||'ICONIC SONG',duration:s.duration||''}));
+ songs.forEach((s,i)=>s.i=i);render();
+ const wanted=new URLSearchParams(location.search).get('song');
+ if(wanted){const idx=songs.findIndex(s=>String(s.id)===String(wanted));if(idx>=0)playTrack(idx);}
 }).catch(()=>{});
 </script>
 
@@ -271,67 +295,258 @@ fetch('/api/songs').then(r=>r.ok?r.json():{songs:[]}).then(d=>{
 </script>
 
 <style>
-.yt-search{display:flex;gap:9px;margin-bottom:14px}
-.yt-search input{flex:1;min-width:0;padding:11px 13px;background:#11162a;border:1px solid #a4b8ff1b;border-radius:11px;color:#fff;outline:none;font-size:12px}
-.yt-search input:focus{border-color:#75f0d077;box-shadow:0 0 0 3px #75f0d012}
-.yt-btn{padding:0 16px;border-radius:11px;background:linear-gradient(110deg,#75f0d0,#a8f4ca);color:#071311;font-size:11px;font-weight:900;white-space:nowrap}
-.yt-btn:disabled{opacity:.55;cursor:default}
-.yt-card:focus-visible{outline:2px solid #75f0d0;outline-offset:2px}
-.yt-dur{position:absolute;left:8px;bottom:8px;z-index:2;background:#000000a8;color:#fff;font-size:10px;font-weight:700;padding:3px 6px;border-radius:6px}
-.yt-layer{display:none;position:fixed;inset:0;z-index:50;background:#030611e3;backdrop-filter:blur(12px);place-items:center;padding:16px}
-.yt-layer.open{display:grid}
-.yt-panel{width:min(760px,100%);background:#141b30;border:1px solid #75f0d055;border-radius:18px;padding:16px;box-shadow:0 25px 80px #000a}
-.yt-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
-.yt-head h2{font:700 15px 'Space Grotesk';margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.yt-close{background:none;color:#aeb7ca;font-size:23px;padding:2px 6px}
-.yt-frame{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000}
-.yt-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-.yt-watch{display:inline-block;margin-top:10px;color:#75f0d0;font-size:11px;text-decoration:none}
-@media(max-width:680px){.yt-search input{font-size:11px;padding:10px 11px}.yt-btn{padding:0 12px;font-size:10px}.yt-panel{padding:12px}}
+/* Spotify / Boomplay style song presentation */
+.track{grid-template-columns:28px 46px minmax(0,1fr) minmax(0,170px) 34px 44px;cursor:pointer}
+.track:hover .track-index{color:#75f0d0}
+.track-art{width:46px;height:46px;overflow:hidden}
+.track-name{font-size:12px}
+.track-num{display:grid;place-items:center;height:24px}
+.track-eq{display:none;align-items:flex-end;gap:2px;height:13px}
+.track-eq i{display:block;width:3px;border-radius:2px;background:#75f0d0;animation:eq .9s ease-in-out infinite}
+.track-eq i:nth-child(2){animation-delay:.2s}
+.track-eq i:nth-child(3){animation-delay:.4s}
+.track.is-playing .track-index{display:none}
+.track.is-playing .track-eq{display:inline-flex}
+.track.is-playing .track-play,.track.is-playing .track-name{color:#75f0d0}
+.track-play{justify-self:center}
+.duration{text-align:right}
+.cover-dur{position:absolute;left:9px;bottom:9px;z-index:2;background:#000000a8;color:#fff;font-size:10px;font-weight:700;padding:3px 6px;border-radius:6px}
+.music-card.is-playing .mini-play{opacity:1;transform:none}
+.install-btn{display:inline-flex;align-items:center;gap:6px;border:1px solid #75f0d066;border-radius:11px;padding:10px 13px;background:#0e1830;color:#75f0d0;font-size:11px;font-weight:900;white-space:nowrap}
+.install-btn:hover{background:#75f0d0;color:#071311}
+@keyframes eq{0%,100%{height:4px}50%{height:13px}}
+@media(max-width:1050px){.track{grid-template-columns:25px 42px minmax(0,1fr) 34px 44px}.track-art{width:42px;height:42px}}
+@media(max-width:680px){.track{grid-template-columns:19px 38px minmax(0,1fr) 35px}.track-art{width:38px;height:38px}.install-btn{padding:9px 10px;font-size:10px}}
+/* Playlists & sharing */
+.nav a.nav-pl{display:flex;align-items:center;gap:13px;padding:12px;border-radius:11px;color:#9296a5;font-size:13px;text-decoration:none;border:1px solid transparent;transition:.25s;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.nav a.nav-pl:hover{background:linear-gradient(100deg,#75f0d018,#a78bfa14);color:#fff;border-color:#75f0d022}
+.nav a.nav-pl i{font-style:normal;font-size:16px;width:20px;text-align:center}
+.pl-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+a.pl-card{display:block;padding:11px;border-radius:16px;background:linear-gradient(155deg,#151b30,#0e1222);border:1px solid #a4b8ff12;text-decoration:none;color:inherit;transition:.3s;min-width:0}
+a.pl-card:hover{transform:translateY(-5px);border-color:#75f0d044;background:linear-gradient(155deg,#1c2940,#14182c)}
+.pl-card-art{aspect-ratio:1;border-radius:11px;display:grid;place-items:center;font-size:40px;background:linear-gradient(135deg,#2b3a6b,#3d2b6b)}
+.pl-card-name{font-size:13px;font-weight:700;margin:12px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-card-meta{font-size:10px;color:var(--muted)}
+.pl-empty{grid-column:1/-1;padding:22px;border:1px dashed #a4b8ff2c;border-radius:14px;color:var(--muted);font-size:12px;text-align:center}
+.pl-empty button{background:#75f0d0;color:#071311;font-weight:800;font-size:11px;padding:9px 13px;border-radius:9px;margin-left:8px}
+.pl-head{display:flex;gap:20px;align-items:flex-end;margin-bottom:16px}
+.pl-cover{width:168px;height:168px;border-radius:16px;flex:none;display:grid;place-items:center;font-size:56px;background:linear-gradient(135deg,#5b3fd6,#1f3f6e);overflow:hidden;box-shadow:0 18px 50px #0006}
+.pl-cover img{width:100%;height:100%;object-fit:cover}
+.pl-info{min-width:0}
+.pl-kind{font-size:10px;letter-spacing:1.7px;font-weight:800;color:#75f0d0}
+.pl-info h2{font:700 clamp(24px,3.4vw,38px)/1.1 'Space Grotesk';margin:6px 0 8px;letter-spacing:-1px;word-break:break-word}
+.pl-meta{font-size:11px;color:var(--muted);margin:0 0 14px}
+.pl-actions{display:flex;flex-wrap:wrap;gap:9px}
+.pl-actions .primary{margin-top:0}
+.ghost-btn{border:1px solid #75f0d055;border-radius:11px;padding:11px 15px;background:#0e1830;color:#75f0d0;font-size:11px;font-weight:800}
+.ghost-btn:hover{background:#75f0d0;color:#071311}
+.ghost-btn.danger{border-color:#ff8a9a55;color:#ff9caa}
+.ghost-btn.danger:hover{background:#ff9caa;color:#2a0a10}
+.pl-add{margin-top:16px;border-top:1px solid #a4b8ff18;padding-top:14px}
+.pl-add h4{font:600 13px 'Space Grotesk';margin:0 0 10px}
+.pl-add-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;border:1px solid #a4b8ff12}
+.pl-add-btn{background:#75f0d0;color:#071311;font-weight:800;font-size:11px;padding:7px 11px;border-radius:8px;flex:none}
+.pl-add-btn:disabled{opacity:.45;cursor:default}
+.track-remove{justify-self:center;background:none;color:#8b90a0;font-size:13px}
+.track-remove:hover{color:#ff9caa}
+.toast{position:fixed;left:50%;bottom:100px;transform:translate(-50%,20px);z-index:60;background:#132038;border:1px solid #75f0d055;color:#eaf6ff;font-size:12px;padding:11px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:.25s;max-width:90vw;text-align:center;box-shadow:0 18px 50px #0008}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.pl-create{width:min(420px,100%);padding:21px}
+.pl-create h2{font:700 21px 'Space Grotesk';margin:0 0 6px}
+.pl-create input{width:100%;padding:11px;margin-top:12px;background:#090f20;border:1px solid #293451;border-radius:9px;color:#fff;outline:none}
+.pl-create-actions{display:flex;gap:9px;margin-top:14px}
+.pl-create-actions button{flex:1;padding:11px;border-radius:9px;font-weight:800;font-size:11px}
+.create-cancel{background:#242c43}
+body.playlist-view .main > section:not(#playlistView){display:none}
+@media(max-width:950px){.pl-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:680px){.pl-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.pl-head{flex-direction:column;align-items:flex-start;gap:14px}.pl-cover{width:120px;height:120px;font-size:42px}}
 </style>
-<div class="yt-layer" id="ytLayer" role="dialog" aria-modal="true" aria-labelledby="ytPlayerTitle">
- <div class="yt-panel">
-  <div class="yt-head"><h2 id="ytPlayerTitle">YouTube</h2><button type="button" class="yt-close" id="ytClose" aria-label="Funga">×</button></div>
-  <div class="yt-frame"><iframe id="ytFrame" title="YouTube player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <a class="yt-watch" id="ytWatch" href="#" target="_blank" rel="noopener noreferrer">Fungua kwenye YouTube ↗</a>
- </div>
+<script>
+(()=>{
+ const top=document.querySelector('.top-actions');if(!top)return;
+ const standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+ if(standalone)return;
+ const btn=document.createElement('button');btn.type='button';btn.className='install-btn';btn.textContent='Install app';btn.style.display='none';
+ top.insertBefore(btn,top.querySelector('.avatar'));
+ let deferred=null;
+ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;btn.style.display='inline-flex'});
+ window.addEventListener('appinstalled',()=>{btn.style.display='none';deferred=null});
+ btn.addEventListener('click',async()=>{
+  if(deferred){deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;btn.style.display='none';return}
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+  alert(ios?'Bonyeza kitufe cha Share kisha chagua "Add to Home Screen" ili kuweka ICONIC SONG kwenye simu yako.':'Fungua kwenye Chrome au Edge kisha chagua "Install app".');
+ });
+ const isIos=/iphone|ipad|ipod/i.test(navigator.userAgent)&&/safari/i.test(navigator.userAgent)&&!/crios|fxios/i.test(navigator.userAgent);
+ if(isIos)btn.style.display='inline-flex';
+})();
+</script>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="ncs-layer" id="plCreateLayer" role="dialog" aria-modal="true" aria-labelledby="plCreateTitle">
+ <form class="ncs-panel pl-create" id="plCreateForm">
+  <h2 id="plCreateTitle">New playlist</h2>
+  <p>Ipe jina, ongeza nyimbo, kisha uishirikishe kwa link.</p>
+  <input id="plCreateName" maxlength="80" placeholder="Jina la playlist..." aria-label="Jina la playlist" required>
+  <div class="pl-create-actions"><button type="button" class="create-cancel" id="plCreateCancel">Cancel</button><button type="submit" class="add-submit" id="plCreateSubmit">Create</button></div>
+ </form>
 </div>
 <script>
 (()=>{
- const grid=document.querySelector('#ytCards'),form=document.querySelector('#ytSearchForm'),input=document.querySelector('#ytQuery'),hint=document.querySelector('#ytHint'),btn=document.querySelector('#ytBtn');
- if(!grid||!form)return;
- const layer=document.querySelector('#ytLayer'),frame=document.querySelector('#ytFrame'),titleEl=document.querySelector('#ytPlayerTitle'),watch=document.querySelector('#ytWatch');
- const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- let items=[];
- function closePlayer(){layer.classList.remove('open');frame.removeAttribute('src')}
- function openPlayer(song){
-  titleEl.textContent=song.title;
-  watch.href=song.url;
-  frame.src='https://www.youtube.com/embed/'+encodeURIComponent(song.videoId)+'?autoplay=1&rel=0';
-  layer.classList.add('open');
+ const toastEl=document.querySelector('#toast');
+ let toastTimer=null;
+ function toast(msg){if(!toastEl)return;toastEl.textContent=msg;toastEl.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.classList.remove('show'),3400)}
+ async function shareLink(url,title){
+  if(navigator.share){try{await navigator.share({title,url});return}catch(e){if(e&&e.name==='AbortError')return}}
+  try{await navigator.clipboard.writeText(url);toast('Link imenakiliwa. Mtu akiigusa atafika hapa.')}
+  catch(e){window.prompt('Nakili link hii:',url)}
  }
- document.querySelector('#ytClose').addEventListener('click',closePlayer);
- layer.addEventListener('click',e=>{if(e.target===layer)closePlayer()});
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&layer.classList.contains('open'))closePlayer()});
- function render(list){
-  items=list;
-  grid.innerHTML=list.map((s,i)=>'<article class="music-card yt-card" data-i="'+i+'" tabindex="0" role="button" aria-label="Cheza '+esc(s.title)+'"><div class="cover">'+(s.thumbnail?'<img src="'+esc(s.thumbnail)+'" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover">':'<span class="cover-symbol">♫</span>')+(s.duration?'<span class="yt-dur">'+esc(s.duration)+'</span>':'')+'<span class="mini-play">▶</span></div><div class="card-title">'+esc(s.title)+'</div><div class="card-sub">'+esc(s.artist)+'</div></article>').join('');
+ const shareSong=document.querySelector('#shareSong');
+ if(shareSong)shareSong.addEventListener('click',()=>{
+  const s=songs[current];
+  if(!s||!s.id){toast('Chagua wimbo kwanza.');return}
+  shareLink(location.origin+'/?song='+encodeURIComponent(s.id),s.title+' — '+s.artist);
+ });
+ /* --- my playlists --- */
+ const grid=document.querySelector('#playlistGrid'),nav=document.querySelector('#playlistNav');
+ let myPlaylists=null;
+ function renderMyPlaylists(){
+  if(!grid)return;
+  if(myPlaylists===null){
+   grid.innerHTML='<div class="pl-empty">Ingia ili kuunda na kushirikisha playlist zako.<button type="button" id="plLoginBtn">Login / Sign up</button></div>';
+   const b=document.querySelector('#plLoginBtn');
+   if(b)b.addEventListener('click',()=>{const acc=document.querySelector('.account-btn');if(acc)acc.click()});
+   if(nav)nav.querySelectorAll('.nav-pl').forEach(a=>a.remove());
+   return;
+  }
+  if(!myPlaylists.length){grid.innerHTML='<div class="pl-empty">Bado huna playlist. Bonyeza "New playlist" kuunda, kisha uishirikishe kwa link.</div>';return}
+  grid.innerHTML=myPlaylists.map(p=>'<a class="pl-card" href="/playlist/'+encodeURIComponent(p.share_token)+'"><div class="pl-card-art">♫</div><div class="pl-card-name">'+escHTML(p.name)+'</div><div class="pl-card-meta">'+p.count+' nyimbo</div></a>').join('');
+  if(nav){
+   nav.querySelectorAll('.nav-pl').forEach(a=>a.remove());
+   myPlaylists.slice(0,8).forEach(p=>{const a=document.createElement('a');a.className='nav-pl';a.href='/playlist/'+encodeURIComponent(p.share_token);a.innerHTML='<i>♫</i>'+escHTML(p.name);nav.appendChild(a)});
+  }
  }
- grid.addEventListener('click',e=>{const card=e.target.closest('.yt-card');if(!card)return;const song=items[Number(card.dataset.i)];if(song)openPlayer(song)});
- grid.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const card=e.target.closest('.yt-card');if(!card)return;e.preventDefault();const song=items[Number(card.dataset.i)];if(song)openPlayer(song)});
- async function load(q){
-  hint.textContent='Inapakia...';btn.disabled=true;
+ async function loadMyPlaylists(){
   try{
-   const r=await fetch('/api/youtube/songs'+(q?'?q='+encodeURIComponent(q):'')),d=await r.json();
-   if(!r.ok)throw new Error(d.error||'Imeshindikana kupata nyimbo za YouTube.');
-   if(!d.songs||!d.songs.length){grid.innerHTML='';hint.textContent='Hakuna nyimbo zilizopatikana.';return}
-   render(d.songs);
-   hint.textContent=(q?'Matokeo ya "'+q+'"':'Zinazopendwa sasa')+' · '+d.songs.length;
-  }catch(err){grid.innerHTML='';hint.textContent=err.message}
-  finally{btn.disabled=false}
+   const r=await fetch('/api/playlists');
+   if(r.status===401){myPlaylists=null;renderMyPlaylists();return}
+   if(!r.ok)return;
+   const d=await r.json();myPlaylists=d.playlists||[];renderMyPlaylists();
+  }catch(e){}
  }
- form.addEventListener('submit',e=>{e.preventDefault();const q=input.value.trim();if(q&&q.length<2){hint.textContent='Weka maneno angalau 2 ya kutafuta.';return}load(q)});
- load('');
+ /* --- create playlist --- */
+ const createLayer=document.querySelector('#plCreateLayer'),createForm=document.querySelector('#plCreateForm'),createName=document.querySelector('#plCreateName');
+ function closeCreate(){if(createLayer)createLayer.classList.remove('open')}
+ async function ensureLogin(){try{const r=await fetch('/api/me');const d=await r.json();return !!(d&&d.user)}catch(e){return false}}
+ async function startCreate(){
+  if(!(await ensureLogin())){const acc=document.querySelector('.account-btn');if(acc)acc.click();toast('Ingia kwanza ili kuunda playlist.');return}
+  if(!createLayer)return;createLayer.classList.add('open');createName.value='';createName.focus();
+ }
+ const createBtn=document.querySelector('#createPlaylistBtn'),createBtn2=document.querySelector('#createPlaylistBtn2');
+ if(createBtn)createBtn.addEventListener('click',startCreate);
+ if(createBtn2)createBtn2.addEventListener('click',startCreate);
+ if(createForm)createForm.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const name=createName.value.trim();if(!name)return;
+  const submit=document.querySelector('#plCreateSubmit');submit.disabled=true;
+  try{
+   const r=await fetch('/api/playlists',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+   const d=await r.json();if(!r.ok)throw new Error(d.error||'Imeshindikana kuunda playlist.');
+   location.href='/playlist/'+encodeURIComponent(d.playlist.share_token);
+  }catch(err){toast(err.message);submit.disabled=false}
+ });
+ if(createLayer){
+  const cancelBtn=document.querySelector('#plCreateCancel');
+  if(cancelBtn)cancelBtn.addEventListener('click',closeCreate);
+  createLayer.addEventListener('click',e=>{if(e.target===createLayer)closeCreate()});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&createLayer.classList.contains('open'))closeCreate()});
+ }
+ /* --- playlist page --- */
+ const token=(location.pathname.match(/^\/playlist\/([A-Za-z0-9_-]{8,40})\/?$/)||[])[1]||null;
+ let playlistOwner=false,playlistId=null,playlistTitle='',shareToken=token;
+ const view=document.querySelector('#playlistView');
+ function trackRows(){
+  const box=document.querySelector('#plTracks');if(!box)return;
+  if(!songs.length){box.innerHTML='<div class="pl-empty">Playlist hii haina nyimbo bado.</div>';return}
+  box.innerHTML=songs.map((s,i)=>'<div class="track'+(i===current&&playing?' is-playing':'')+'" onclick="playTrack('+i+')"><div class="track-num"><span class="track-index">'+String(i+1).padStart(2,'0')+'</span><span class="track-eq" aria-hidden="true"><i></i><i></i><i></i></span></div><div class="track-art" style="background:'+s.bg+'">'+(s.coverUrl?'<img src="'+s.coverUrl+'" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;border-radius:8px">':s.icon)+'</div><div class="track-main"><div class="track-name">'+escHTML(s.title)+'</div><div class="track-artist">'+escHTML(s.artist)+'</div></div><div class="track-album">'+escHTML(s.caption||s.album||'')+'</div>'+(playlistOwner?'<button type="button" class="track-remove" onclick="event.stopPropagation();window.removePlaylistSong('+s.id+')" aria-label="Ondoa '+escHTML(s.title)+'">✕</button>':'<button class="track-play" onclick="event.stopPropagation();playTrack('+i+')" aria-label="Play '+escHTML(s.title)+'">▶</button>')+'<div class="duration">'+(s.duration||'—')+'</div></div>').join('');
+ }
+ function applyPlaylist(pl){
+  playlistTitle=pl.name;if(pl.shareToken)shareToken=pl.shareToken;
+  songs=(pl.songs||[]).map(s=>({...s,icon:'♫',bg:'linear-gradient(135deg,#1d776e,#31315c)',album:s.caption||'ICONIC SONG',duration:s.duration||''}));
+  songs.forEach((s,i)=>s.i=i);
+  const nameEl=document.querySelector('#plName'),metaEl=document.querySelector('#plMeta'),coverEl=document.querySelector('#plCover');
+  if(nameEl)nameEl.textContent=pl.name;
+  if(metaEl)metaEl.textContent=songs.length+' nyimbo'+(playlistOwner?' · Playlist yako':'');
+  if(coverEl){const c=songs.find(s=>s.coverUrl);coverEl.innerHTML=c?'<img src="'+c.coverUrl+'" alt="" style="width:100%;height:100%;object-fit:cover">':'♫'}
+  document.title=pl.name+' — ICONIC SONG';
+  const addToggle=document.querySelector('#plAddToggle'),delBtn=document.querySelector('#plDelete');
+  if(addToggle)addToggle.hidden=!playlistOwner;
+  if(delBtn)delBtn.hidden=!playlistOwner;
+  trackRows();render();
+  const addBox=document.querySelector('#plAddBox');
+  if(playlistOwner&&addBox&&!addBox.hidden)renderLibrary();
+ }
+ async function reloadPlaylist(){
+  const r=await fetch('/api/playlists/shared/'+encodeURIComponent(shareToken));
+  const d=await r.json();if(r.ok)applyPlaylist(d.playlist);
+ }
+ function renderLibrary(){
+  const box=document.querySelector('#plLibrary');if(!box||!playlistId)return;
+  fetch('/api/songs').then(r=>r.ok?r.json():{songs:[]}).then(d=>{
+   const have=new Set(songs.map(s=>String(s.id)));
+   const all=d.songs||[];
+   box.innerHTML=all.length?all.map(s=>'<div class="pl-add-row"><div><div class="track-name">'+escHTML(s.title)+'</div><div class="track-artist">'+escHTML(s.artist)+'</div></div><button type="button" class="pl-add-btn" data-id="'+s.id+'"'+(have.has(String(s.id))?' disabled':'')+'>'+(have.has(String(s.id))?'Ipo':'+ Add')+'</button></div>').join(''):'<div class="pl-empty">Hakuna nyimbo.</div>';
+  }).catch(()=>{});
+ }
+ const lib=document.querySelector('#plLibrary');
+ if(lib)lib.addEventListener('click',async e=>{
+  const btn=e.target.closest('.pl-add-btn');if(!btn||btn.disabled||!playlistId)return;
+  btn.disabled=true;btn.textContent='...';
+  try{
+   const r=await fetch('/api/playlists/'+playlistId+'/songs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({songId:btn.dataset.id})});
+   const d=await r.json();if(!r.ok)throw new Error(d.error||'Imeshindikana');
+   await reloadPlaylist();toast('Wimbo umeongezwa kwenye playlist.');
+  }catch(err){toast(err.message);btn.disabled=false;btn.textContent='+ Add'}
+ });
+ window.removePlaylistSong=async songId=>{
+  if(!playlistId)return;
+  try{
+   const r=await fetch('/api/playlists/'+playlistId+'/songs/'+songId,{method:'DELETE'});
+   const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Imeshindikana');
+   await reloadPlaylist();toast('Wimbo umeondolewa.');
+  }catch(err){toast(err.message)}
+ };
+ const addToggle=document.querySelector('#plAddToggle');
+ if(addToggle)addToggle.addEventListener('click',()=>{const box=document.querySelector('#plAddBox');if(!box)return;box.hidden=!box.hidden;if(!box.hidden)renderLibrary()});
+ const playAll=document.querySelector('#plPlayAll');
+ if(playAll)playAll.addEventListener('click',()=>{if(songs.length)playTrack(0);else toast('Playlist hii haina nyimbo.')});
+ const shareBtn=document.querySelector('#plShare');
+ if(shareBtn)shareBtn.addEventListener('click',()=>{if(!shareToken)return;shareLink(location.origin+'/playlist/'+encodeURIComponent(shareToken),(playlistTitle||'Playlist')+' — ICONIC SONG')});
+ const delBtn=document.querySelector('#plDelete');
+ if(delBtn)delBtn.addEventListener('click',async()=>{
+  if(!playlistId||!confirm('Futa playlist hii?'))return;
+  try{const r=await fetch('/api/playlists/'+playlistId,{method:'DELETE'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Imeshindikana');location.href='/'}catch(err){toast(err.message)}
+ });
+ document.addEventListener('iconic:render',()=>{if(token)trackRows()});
+ async function loadPlaylistPage(){
+  if(view){document.body.classList.add('playlist-view');view.hidden=false}
+  try{
+   const r=await fetch('/api/playlists/shared/'+encodeURIComponent(token));
+   const d=await r.json();if(!r.ok)throw new Error(d.error||'Playlist haipatikani.');
+   applyPlaylist(d.playlist);
+   try{
+    const mr=await fetch('/api/me');const md=await mr.json();
+    if(md&&md.user){const pr=await fetch('/api/playlists');if(pr.ok){const pd=await pr.json();const mine=(pd.playlists||[]).find(p=>p.share_token===token);if(mine){playlistOwner=true;playlistId=mine.id;applyPlaylist(d.playlist)}}}
+   }catch(e){}
+  }catch(err){
+   const nameEl=document.querySelector('#plName'),metaEl=document.querySelector('#plMeta');
+   if(nameEl)nameEl.textContent='Playlist haipatikani';
+   if(metaEl)metaEl.textContent=err.message;
+  }
+ }
+ renderMyPlaylists();
+ loadMyPlaylists();
+ if(token)loadPlaylistPage();
+ document.addEventListener('iconic:auth',()=>{loadMyPlaylists();if(token)loadPlaylistPage()});
 })();
 </script>
 
