@@ -66,7 +66,8 @@ let songs=[
  {title:'New Day',artist:'Amara',mood:'Afrobeats',album:'Bloom',duration:'3:51',icon:'🌻',bg:'linear-gradient(135deg,#e9bd61,#9b5943)'}
 ];let current=0,playing=false,progress=0,timer=null,mood='All';const audioPlayer=new Audio();audioPlayer.preload='metadata';audioPlayer.addEventListener('ended',()=>nextTrack());
 const cards=document.querySelector('#cards'),list=document.querySelector('#tracklist');
-function escHTML(v){return String(v??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]))}\nfunction render(){const q=document.querySelector('#search').value.toLowerCase();const filtered=songs.map((s,i)=>({...s,i})).filter(s=>(mood==='All'||s.mood===mood)&&((s.title+' '+s.artist+' '+s.mood).toLowerCase().includes(q)));cards.innerHTML=filtered.slice(0,4).map(s=>'<article class="music-card" onclick="playTrack('+s.i+')"><div class="cover" style="background:'+s.bg+'">'+(s.coverUrl?'<img src="'+s.coverUrl+'" alt="" style="width:100%;height:100%;object-fit:cover">':'<span class="cover-symbol">'+s.icon+'</span>')+'<span class="mini-play">▶</span></div><div class="card-title">'+escHTML(s.title)+'</div><div class="card-sub">'+escHTML(s.artist)+'</div></article>').join('');document.querySelector('#empty').style.display=filtered.length?'none':'block';list.innerHTML=filtered.map((s,n)=>'<div class="track"><div class="track-num">'+String(n+1).padStart(2,'0')+'</div><div class="track-art" style="background:'+s.bg+'">'+(s.coverUrl?'<img src="'+s.coverUrl+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:8px">':s.icon)+'</div><div><div class="track-name">'+escHTML(s.title)+'</div><div class="track-artist">'+escHTML(s.artist)+'</div></div><div class="track-album">'+escHTML(s.caption||s.album)+'</div><button class="track-play" onclick="playTrack('+s.i+')" aria-label="Play">▶</button><div class="duration">'+(s.duration||'—')+'</div></div>').join('')}
+function escHTML(v){return String(v??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function render(){const q=document.querySelector('#search').value.toLowerCase();const filtered=songs.map((s,i)=>({...s,i})).filter(s=>(mood==='All'||s.mood===mood)&&((s.title+' '+s.artist+' '+s.mood).toLowerCase().includes(q)));cards.innerHTML=filtered.slice(0,4).map(s=>'<article class="music-card" onclick="playTrack('+s.i+')"><div class="cover" style="background:'+s.bg+'">'+(s.coverUrl?'<img src="'+s.coverUrl+'" alt="" style="width:100%;height:100%;object-fit:cover">':'<span class="cover-symbol">'+s.icon+'</span>')+'<span class="mini-play">▶</span></div><div class="card-title">'+escHTML(s.title)+'</div><div class="card-sub">'+escHTML(s.artist)+'</div></article>').join('');document.querySelector('#empty').style.display=filtered.length?'none':'block';list.innerHTML=filtered.map((s,n)=>'<div class="track"><div class="track-num">'+String(n+1).padStart(2,'0')+'</div><div class="track-art" style="background:'+s.bg+'">'+(s.coverUrl?'<img src="'+s.coverUrl+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:8px">':s.icon)+'</div><div><div class="track-name">'+escHTML(s.title)+'</div><div class="track-artist">'+escHTML(s.artist)+'</div></div><div class="track-album">'+escHTML(s.caption||s.album)+'</div><button class="track-play" onclick="playTrack('+s.i+')" aria-label="Play">▶</button><div class="duration">'+(s.duration||'—')+'</div></div>').join('')}
 function setMood(m){mood=m;document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('active',c.dataset.mood===m));render()}
 document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>setMood(c.dataset.mood)));document.querySelector('#search').addEventListener('input',render);
 function playTrack(i){current=(i+songs.length)%songs.length;progress=0;const s=songs[current];document.querySelector('#nowTitle').textContent=s.title;document.querySelector('#nowArtist').textContent=s.artist;document.querySelector('#nowArt').textContent=s.icon||'♫';document.querySelector('#nowArt').style.background=s.bg||'#19243b';if(s.coverUrl){document.querySelector('#nowArt').innerHTML='<img src="'+s.coverUrl+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:9px">'}else document.querySelector('#nowArt').textContent=s.icon||'♫';playing=true;updatePlay();updateProgress();if(timer)clearInterval(timer);if(s.audioUrl){audioPlayer.src=s.audioUrl;audioPlayer.play().catch(()=>{playing=false;updatePlay()});document.querySelector('#total').textContent='--:--'}else{audioPlayer.pause();audioPlayer.removeAttribute('src');timer=setInterval(()=>{if(playing){progress+=1;updateProgress();if(progress>=204)nextTrack()}},1000)}}
@@ -166,6 +167,102 @@ fetch('/api/songs').then(r=>r.ok?r.json():{songs:[]}).then(d=>{
    document.querySelector('#search').value='';setMood('All');document.querySelector('#trending').scrollIntoView({behavior:'smooth'});
   }catch(err){status.textContent=err.message}
   finally{submit.disabled=false;submit.textContent='Add song'}
+ });
+})();
+</script>
+
+<style>
+.ncs-btn{border:1px solid #75f0d066;border-radius:11px;padding:10px 13px;background:#0e1830;color:#75f0d0;font-size:11px;font-weight:900;white-space:nowrap}
+.ncs-btn:hover{background:#75f0d0;color:#071311}
+.ncs-layer{display:none;position:fixed;inset:0;z-index:45;background:#030611d9;backdrop-filter:blur(12px);place-items:center;padding:16px}
+.ncs-layer.open{display:grid}
+.ncs-panel{width:min(560px,100%);max-height:90vh;overflow:auto;background:#141b30;border:1px solid #75f0d055;border-radius:18px;padding:21px;box-shadow:0 25px 80px #000a}
+.ncs-panel h2{font:700 21px 'Space Grotesk';margin:0}
+.ncs-panel p{font-size:11px;color:#aab3ca;line-height:1.6}
+.ncs-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+.ncs-close{background:none;color:#aeb7ca;font-size:23px;padding:2px 6px}
+.ncs-search{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}
+.ncs-search input{grid-column:1/-1;width:100%;padding:11px;background:#090f20;border:1px solid #293451;border-radius:9px;color:#fff;outline:none}
+.ncs-search select{width:100%;padding:11px;background:#090f20;border:1px solid #293451;border-radius:9px;color:#fff;outline:none}
+.ncs-search input:focus,.ncs-search select:focus{border-color:#75f0d077}
+.ncs-search button{grid-column:1/-1;padding:11px;border-radius:9px;font-weight:800;font-size:11px}
+.ncs-results{display:grid;gap:8px;margin-top:4px}
+.ncs-item{display:flex;align-items:center;gap:11px;padding:9px;border:1px solid #a4b8ff14;border-radius:12px;background:#101827}
+.ncs-art{width:44px;height:44px;border-radius:9px;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,#5b3fd6,#1f3f6e);overflow:hidden;font-size:18px}
+.ncs-art img{width:100%;height:100%;object-fit:cover}
+.ncs-meta{flex:1;min-width:0}
+.ncs-name{font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ncs-sub{font-size:11px;color:#8992ad;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ncs-add{flex:none;background:#75f0d0;color:#071311;font-weight:900;font-size:11px;padding:9px 12px;border-radius:9px}
+.ncs-add:disabled{opacity:.55;cursor:default}
+.ncs-note{color:#6d7590 !important;margin:12px 0 0}
+@media(max-width:1050px){.topbar{flex-wrap:wrap;row-gap:12px}.top-actions{flex-wrap:wrap;justify-content:flex-end}}
+@media(max-width:680px){.ncs-search{grid-template-columns:1fr}.ncs-btn{padding:9px 10px;font-size:10px}.top-actions{flex-wrap:wrap;justify-content:flex-end;gap:6px}}
+</style>
+<div class="ncs-layer" id="ncsLayer" role="dialog" aria-modal="true" aria-labelledby="ncsTitle">
+ <div class="ncs-panel">
+  <div class="ncs-head"><h2 id="ncsTitle">NCS Music</h2><button type="button" class="ncs-close" id="ncsClose" aria-label="Funga">×</button></div>
+  <p>NoCopyrightSounds (NCS) ni maktaba ya muziki wa bure kutumika. Tafuta wimbo, kisha liingize kwenye library yako — kumbuka kuweka attribution ya msanii.</p>
+  <form class="ncs-search" id="ncsSearchForm">
+   <input id="ncsQuery" type="search" maxlength="80" placeholder="Tafuta wimbo au msanii..." aria-label="Tafuta wimbo au msanii">
+   <select id="ncsGenre" aria-label="Genre"><option value="">Genre yoyote</option></select>
+   <select id="ncsMood" aria-label="Mood"><option value="">Mood yoyote</option></select>
+   <button type="submit" class="add-submit" id="ncsSearchBtn">Tafuta NCS</button>
+  </form>
+  <div class="add-status" id="ncsStatus" role="status"></div>
+  <div class="ncs-results" id="ncsResults"></div>
+  <p class="ncs-note">Nyimbo za NCS ni za bure kutumia — weka credit: jina la wimbo, msanii na NCS.</p>
+ </div>
+</div>
+<script>
+(()=>{
+ const top=document.querySelector('.top-actions');if(!top)return;
+ const openBtn=document.createElement('button');openBtn.type='button';openBtn.className='ncs-btn';openBtn.textContent='NCS Music';openBtn.title='NCS — muziki wa bure kutumika';
+ top.insertBefore(openBtn,top.querySelector('.avatar'));
+ const layer=document.querySelector('#ncsLayer'),form=document.querySelector('#ncsSearchForm'),queryInput=document.querySelector('#ncsQuery'),genreSelect=document.querySelector('#ncsGenre'),moodSelect=document.querySelector('#ncsMood'),status=document.querySelector('#ncsStatus'),results=document.querySelector('#ncsResults'),submit=document.querySelector('#ncsSearchBtn');
+ const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ let filtersLoaded=false;
+ const close=()=>layer.classList.remove('open');
+ function addOptions(select,items){(items||[]).forEach(item=>{if(!item||!item.id||!item.name)return;const o=document.createElement('option');o.value=item.id;o.textContent=item.name;select.appendChild(o)})}
+ async function loadFilters(){
+  if(filtersLoaded)return;filtersLoaded=true;
+  try{
+   const r=await fetch('/api/ncs/filters'),d=await r.json();if(!r.ok)throw new Error(d.error||'');
+   addOptions(genreSelect,d.genres);addOptions(moodSelect,d.moods);
+  }catch(err){filtersLoaded=false}
+ }
+ function open(){layer.classList.add('open');loadFilters();queryInput.focus()}
+ openBtn.addEventListener('click',open);document.querySelector('#ncsClose').addEventListener('click',close);
+ layer.addEventListener('click',e=>{if(e.target===layer)close()});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&layer.classList.contains('open'))close()});
+ form.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const q=queryInput.value.trim();
+  if(q.length<2){status.textContent='Weka maneno angalau 2 ya kutafuta.';return}
+  const params=new URLSearchParams({q});if(genreSelect.value)params.set('genre',genreSelect.value);if(moodSelect.value)params.set('mood',moodSelect.value);
+  submit.disabled=true;submit.textContent='Inatafuta...';status.textContent='';results.innerHTML='';
+  try{
+   const r=await fetch('/api/ncs/search?'+params.toString()),d=await r.json();
+   if(!r.ok)throw new Error(d.error||'Utafutaji umeshindikana.');
+   if(!d.tracks||!d.tracks.length){status.textContent='Hakuna nyimbo zilizopatikana. Jaribu maneno mengine.';return}
+   status.textContent='Nyimbo '+d.tracks.length+' zimepatikana.';
+   results.innerHTML=d.tracks.map(t=>'<article class="ncs-item"><div class="ncs-art">'+(t.image?'<img src="'+esc(t.image)+'" alt="" loading="lazy">':'♫')+'</div><div class="ncs-meta"><div class="ncs-name">'+esc(t.title)+'</div><div class="ncs-sub">'+esc([t.artist,t.genre,t.version].filter(Boolean).join(' · ')||'NCS')+'</div></div><button type="button" class="ncs-add" data-tid="'+esc(t.tid)+'">+ Add</button></article>').join('');
+  }catch(err){status.textContent=err.message}
+  finally{submit.disabled=false;submit.textContent='Tafuta NCS'}
+ });
+ results.addEventListener('click',async e=>{
+  const btn=e.target.closest('.ncs-add');if(!btn||btn.disabled)return;
+  const tid=btn.dataset.tid;if(!tid)return;
+  btn.disabled=true;btn.textContent='Inaongeza...';status.textContent='';
+  try{
+   const r=await fetch('/api/ncs/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tid})});
+   const d=await r.json();if(!r.ok)throw new Error(d.error||'Kuongeza kumeshindikana.');
+   const song={...d.song,icon:'♫',bg:'linear-gradient(135deg,#5b3fd6,#1f3f6e)',album:d.song.caption||'NCS',duration:''};
+   songs.unshift(song);songs.forEach((s,i)=>s.i=i);render();
+   document.querySelector('#search').value='';setMood('All');
+   btn.textContent='Imeongezwa';
+   status.textContent='"'+d.song.title+'" imeongezwa kwenye library yako.';
+  }catch(err){btn.disabled=false;btn.textContent='+ Add';status.textContent=err.message}
  });
 })();
 </script>
