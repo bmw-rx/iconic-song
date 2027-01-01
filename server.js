@@ -349,6 +349,43 @@ app.post('/api/ncs/import', uploadLimiter, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// YouTube Data API v3: public video metadata only. The key remains server-side.
+const youtubeCache = new Map();
+app.get('/api/youtube/search', async (req, res, next) => {
+  try {
+    const q = String(req.query.q || '').trim().replace(/\\s+/g, ' ');
+    if (q.length < 2 || q.length > 100) return res.status(400).json({ error: 'Weka maneno ya kutafuta (herufi 2 hadi 100).' });
+    const key = process.env.YOUTUBE_API_KEY;
+    if (!key) return res.status(503).json({ error: 'YouTube haijaunganishwa. Weka YOUTUBE_API_KEY kwenye Render Environment.' });
+    const cacheKey = q.toLowerCase();
+    const cached = youtubeCache.get(cacheKey);
+    if (cached && cached.expires > Date.now()) return res.json(cached.value);
+    const url = new URL('https://www.googleapis.com/youtube/v3/search');
+    url.search = new URLSearchParams({ part: 'snippet', type: 'video', maxResults: '18', safeSearch: 'moderate', q, key }).toString();
+    const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      console.error('YouTube search failed:', body.error?.message || response.status);
+      const status = response.status === 403 ? 502 : response.status;
+      return res.status(status).json({ error: response.status === 403 ? 'YouTube API imekataa ombi. Hakikisha YouTube Data API v3 imewashwa na key ina ruhusa.' : 'Utafutaji wa YouTube haujafanikiwa.' });
+    }
+    const videos = (Array.isArray(body.items) ? body.items : []).map(item => ({
+      videoId: item.id?.videoId || '',
+      title: String(item.snippet?.title || ''),
+      channel: String(item.snippet?.channelTitle || ''),
+      publishedAt: item.snippet?.publishedAt || null,
+      thumbnail: item.snippet?.thumbnails?.high?.url || item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || ''
+    })).filter(item => item.videoId && item.title);
+    const payload = { videos, total: videos.length };
+    if (youtubeCache.size > 100) youtubeCache.clear();
+    youtubeCache.set(cacheKey, { value: payload, expires: Date.now() + 5 * 60 * 1000 });
+    res.json(payload);
+  } catch (e) {
+    if (e.name === 'TimeoutError' || e.name === 'AbortError') return res.status(504).json({ error: 'YouTube imechelewa kujibu. Jaribu tena.' });
+    next(e);
+  }
+});
+
 app.get('/api/songs', async (req,res,next) => {
   try { const q=await pool.query('SELECT id,title,artist,caption,mood,created_at,cover_mime,duration_seconds FROM songs ORDER BY created_at DESC'); res.json({songs:q.rows.map(s=>({...s,coverUrl:s.cover_mime?'/api/songs/'+s.id+'/cover':null,audioUrl:'/api/songs/'+s.id+'/audio',duration:songDuration(s.duration_seconds)}))}); } catch(e){next(e);}
 });
