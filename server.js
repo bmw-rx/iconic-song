@@ -129,6 +129,37 @@ app.post('/api/songs', uploadLimiter, (req,res,next) => {
 app.delete('/api/admin/songs/:id', requireAdmin, async (req,res,next) => {
   try { await pool.query('DELETE FROM songs WHERE id=$1',[req.params.id]); res.json({ok:true}); } catch(e){next(e);}
 });
+
+// Toptu metadata lookup only. Audio must be uploaded by a user with sharing rights.
+/*
+Created by : febry.is-a.dev
+GitHub : vandebry10-star
+Date : 13-07-2026
+Do not remove the creator's watermark, please respect the creator.
+*/
+app.get('/api/toptu/metadata', uploadLimiter, async (req,res) => {
+  try {
+    const input = String(req.query.url || '').trim();
+    let videoId = input;
+    if (/^https?:\\/\\//i.test(input)) {
+      let parsed;
+      try { parsed = new URL(input); } catch { return res.status(400).json({error:'Weka YouTube URL sahihi.'}); }
+      if (parsed.hostname === 'youtu.be') videoId = parsed.pathname.split('/').filter(Boolean)[0] || '';
+      else if (['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com'].includes(parsed.hostname)) {
+        videoId = parsed.searchParams.get('v') || parsed.pathname.match(/\\/(?:shorts|embed)\\/([\\w-]{11})/)?.[1] || '';
+      } else return res.status(400).json({error:'URL ya YouTube pekee inakubaliwa.'});
+    }
+    if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return res.status(400).json({error:'Weka YouTube URL au video ID sahihi.'});
+    const response = await fetch('https://toptu.pl/check?q=' + encodeURIComponent(videoId), {headers:{'Accept':'application/json'}});
+    if (!response.ok) return res.status(502).json({error:'Toptu haikupatikana kwa sasa.'});
+    const data = await response.json();
+    res.json({videoId, metadata:data, source:'Toptu'});
+  } catch (e) {
+    console.error('Toptu metadata lookup failed:',e.message);
+    res.status(502).json({error:'Imeshindikana kupata taarifa za wimbo kutoka Toptu.'});
+  }
+});
+
 app.get('/api/songs', async (req,res,next) => {
   try { const q=await pool.query('SELECT id,title,artist,caption,mood,created_at,cover_mime FROM songs ORDER BY created_at DESC'); res.json({songs:q.rows.map(s=>({...s,coverUrl:s.cover_mime?'/api/songs/'+s.id+'/cover':null,audioUrl:'/api/songs/'+s.id+'/audio'}))}); } catch(e){next(e);}
 });
