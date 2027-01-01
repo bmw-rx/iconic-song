@@ -344,10 +344,180 @@ a{color:inherit}
 .vol-slider::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:var(--text);border:0}
 .vol-slider::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--text);border:0}
 
+.now-open{
+  display:flex;align-items:center;gap:12px;min-width:0;flex:1;text-align:left;
+  padding:4px 6px 4px 4px;border-radius:var(--radius-sm);
+  transition:background .15s var(--ease);
+}
+.now-open:hover{background:rgba(255,255,255,0.06)}
+.now-expand-hint{
+  width:28px;height:28px;border-radius:50%;display:grid;place-items:center;
+  color:var(--text-subtle);flex-shrink:0;transition:color .15s var(--ease),transform .15s var(--ease);
+}
+.now-open:hover .now-expand-hint{color:var(--accent);transform:translateY(-2px)}
+.dock-mini-progress{
+  display:none;position:absolute;top:-1px;left:0;right:0;height:2px;background:rgba(255,255,255,0.08);pointer-events:none;
+}
+.dock-mini-progress i{display:block;height:100%;width:0%;background:var(--accent);transition:width .12s linear}
+
+/* Full-screen Now Playing Sheet */
+.np-sheet{
+  position:fixed;inset:0;z-index:62;background:var(--bg);
+  display:flex;flex-direction:column;overflow:hidden;
+  transform:translateY(0);opacity:1;
+  transition:transform .28s var(--ease),opacity .22s var(--ease);
+}
+.np-sheet.is-opening{transform:translateY(28px);opacity:0}
+.np-backdrop{
+  position:absolute;inset:-40px;z-index:0;pointer-events:none;overflow:hidden;
+}
+.np-backdrop img{
+  width:100%;height:100%;object-fit:cover;filter:blur(64px) saturate(1.3);opacity:0.28;transform:scale(1.1);
+}
+.np-backdrop::after{
+  content:'';position:absolute;inset:0;
+  background:radial-gradient(circle at 30% 25%,rgba(9,11,16,0.45) 0%,rgba(9,11,16,0.92) 72%,#090b10 100%);
+}
+.np-shell{
+  position:relative;z-index:2;flex:1;display:flex;flex-direction:column;
+  width:100%;max-width:1160px;margin:0 auto;height:100%;
+  padding:max(14px,env(safe-area-inset-top,14px)) clamp(18px,4vw,44px) max(20px,env(safe-area-inset-bottom,20px));
+  overflow-y:auto;scrollbar-width:thin;
+}
+.np-handle{
+  width:42px;height:4px;border-radius:99px;background:rgba(255,255,255,0.22);
+  margin:0 auto 10px;display:none;flex-shrink:0;
+}
+.np-topbar{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  min-height:48px;margin-bottom:14px;flex-shrink:0;touch-action:none;
+}
+.np-top-meta{text-align:center;min-width:0;flex:1}
+.np-top-label{font-size:12px;font-weight:600;color:var(--accent);letter-spacing:0.01em}
+.np-top-sub{font-size:12px;color:var(--text-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-top-btn{
+  width:44px;height:44px;border-radius:50%;display:grid;place-items:center;
+  color:var(--text);background:rgba(255,255,255,0.06);flex-shrink:0;
+  transition:background .16s var(--ease),transform .16s var(--ease);
+}
+.np-top-btn:hover{background:rgba(255,255,255,0.12)}
+.np-top-btn:active{transform:scale(0.95)}
+.np-body{
+  flex:1;display:grid;grid-template-columns:minmax(280px,420px) minmax(0,1fr);
+  align-items:center;gap:clamp(28px,5vw,64px);padding:8px 0 18px;min-height:0;
+}
+.np-art-stage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
+.np-art-frame{
+  width:100%;max-width:410px;aspect-ratio:1;border-radius:22px;overflow:hidden;
+  background:linear-gradient(145deg,#1d2434,#0e1118);
+  border:1px solid rgba(255,255,255,0.12);
+  box-shadow:0 32px 80px rgba(0,0,0,0.58);
+  transition:transform .32s var(--ease);
+}
+.np-art-frame img{width:100%;height:100%;object-fit:cover}
+.np-sheet.is-paused .np-art-frame{transform:scale(0.94)}
+.np-controls-col{display:flex;flex-direction:column;gap:22px;min-width:0}
+.np-track-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.np-title-wrap{min-width:0;flex:1}
+.np-title{
+  font-family:var(--font-display);font-size:clamp(1.45rem,3vw,2.2rem);font-weight:800;
+  line-height:1.12;letter-spacing:-0.03em;margin:0;text-wrap:balance;
+  overflow-wrap:anywhere;
+}
+.np-artist{font-size:16px;color:var(--text-muted);margin:6px 0 0;font-weight:500}
+.np-meta-line{font-size:13px;color:var(--text-subtle);margin-top:6px}
+.np-like-btn{
+  width:46px;height:46px;border-radius:50%;display:grid;place-items:center;
+  color:var(--text-muted);background:rgba(255,255,255,0.06);flex-shrink:0;
+  transition:color .16s var(--ease),background .16s var(--ease),transform .16s var(--ease);
+}
+.np-like-btn:hover{background:rgba(255,255,255,0.12);color:var(--text)}
+.np-like-btn.liked{color:var(--accent);background:var(--accent-soft)}
+.np-like-btn svg{width:22px;height:22px}
+
+/* Seek Slider */
+.np-seek-wrap{display:flex;flex-direction:column;gap:8px}
+.np-seek-input{
+  -webkit-appearance:none;appearance:none;width:100%;height:26px;background:transparent;
+  cursor:pointer;margin:0;padding:0;
+  --seek-pct:0%;
+}
+.np-seek-input:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:6px}
+.np-seek-input::-webkit-slider-runnable-track{
+  height:6px;border-radius:99px;
+  background:linear-gradient(90deg,var(--accent) 0%,var(--accent) var(--seek-pct),rgba(255,255,255,0.18) var(--seek-pct),rgba(255,255,255,0.18) 100%);
+}
+.np-seek-input::-webkit-slider-thumb{
+  -webkit-appearance:none;width:16px;height:16px;border-radius:50%;margin-top:-5px;
+  background:#fff;box-shadow:0 2px 10px rgba(0,0,0,0.45);border:0;
+  transition:transform .14s var(--ease);
+}
+.np-seek-input:hover::-webkit-slider-thumb,.np-seek-input:active::-webkit-slider-thumb{transform:scale(1.18)}
+.np-seek-input::-moz-range-track{height:6px;border-radius:99px;background:rgba(255,255,255,0.18)}
+.np-seek-input::-moz-range-progress{height:6px;border-radius:99px;background:var(--accent)}
+.np-seek-input::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#fff;border:0;box-shadow:0 2px 10px rgba(0,0,0,0.45)}
+.np-times{display:flex;justify-content:space-between;font-size:12px;color:var(--text-muted)}
+
+/* Main Transport */
+.np-transport{display:flex;align-items:center;justify-content:space-between;gap:8px;max-width:460px;width:100%}
+.np-ctrl{
+  width:46px;height:46px;border-radius:50%;display:grid;place-items:center;
+  color:var(--text-muted);transition:color .15s var(--ease),background .15s var(--ease),transform .15s var(--ease);
+}
+.np-ctrl:hover{color:var(--text);background:rgba(255,255,255,0.08)}
+.np-ctrl:active{transform:scale(0.92)}
+.np-ctrl.active{color:var(--accent)}
+.np-ctrl svg{width:22px;height:22px}
+.np-ctrl.np-skip{color:var(--text);font-size:11px;font-weight:700;gap:0}
+.np-ctrl.np-skip svg{width:26px;height:26px}
+.np-play-big{
+  width:68px;height:68px;border-radius:50%;background:var(--accent);color:var(--accent-ink);
+  display:grid;place-items:center;box-shadow:0 12px 34px rgba(94,242,200,0.28);
+  transition:transform .16s var(--ease),background .16s var(--ease);flex-shrink:0;
+}
+.np-play-big:hover{transform:scale(1.06);background:var(--accent-hover)}
+.np-play-big:active{transform:scale(0.96)}
+.np-play-big svg{width:28px;height:28px}
+
+/* Extra Options Grid */
+.np-options{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;
+  padding-top:14px;border-top:1px solid var(--border);
+}
+.np-opt-btn{
+  min-height:46px;padding:8px 10px;border-radius:var(--radius-md);
+  background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.06);
+  color:var(--text-muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  font-size:11px;font-weight:600;white-space:nowrap;
+  transition:background .15s var(--ease),color .15s var(--ease),border-color .15s var(--ease);
+}
+.np-opt-btn:hover{background:rgba(255,255,255,0.1);color:var(--text)}
+.np-opt-btn.active,.np-opt-btn.cached{color:var(--accent);background:var(--accent-soft);border-color:rgba(94,242,200,0.28)}
+.np-opt-btn:disabled{opacity:.5;cursor:default}
+.np-opt-btn svg{width:17px;height:17px}
+.np-vol-row{display:flex;align-items:center;gap:10px}
+.np-vol-row .vol-slider{flex:1;height:5px}
+
+/* Compact Up Next Preview inside NP */
+.np-upnext{
+  padding-top:14px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;
+}
+.np-upnext-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.np-upnext-head span{font-size:12px;font-weight:600;color:var(--text-muted)}
+.np-upnext-next{
+  display:flex;align-items:center;gap:12px;width:100%;padding:9px 10px;
+  border-radius:var(--radius-md);background:rgba(255,255,255,0.04);text-align:left;
+  transition:background .14s var(--ease);
+}
+.np-upnext-next:hover{background:rgba(255,255,255,0.09)}
+.np-upnext-next img{width:40px;height:40px;border-radius:6px;object-fit:cover;flex-shrink:0}
+.np-upnext-next b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-upnext-next small{display:block;font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
 /* Queue Drawer */
-.drawer-backdrop{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,0.55);backdrop-filter:blur(4px)}
+.drawer-backdrop{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,0.55);backdrop-filter:blur(4px)}
 .queue-drawer{
-  position:fixed;inset:0 0 var(--player-h) auto;width:min(380px,100vw);z-index:56;
+  position:fixed;inset:0 0 var(--player-h) auto;width:min(380px,100vw);z-index:82;
   background:var(--sidebar);border-left:1px solid var(--border-strong);
   display:flex;flex-direction:column;
 }
@@ -368,7 +538,7 @@ a{color:inherit}
 
 /* Modals */
 .modal-layer{
-  position:fixed;inset:0;z-index:70;background:rgba(4,6,11,0.8);backdrop-filter:blur(10px);
+  position:fixed;inset:0;z-index:86;background:rgba(4,6,11,0.8);backdrop-filter:blur(10px);
   display:grid;place-items:center;padding:18px;
 }
 .modal-panel{
@@ -483,8 +653,20 @@ a{color:inherit}
   .mobile-tab svg{width:20px;height:20px}
   .mobile-tab.active{color:var(--accent)}
   .toast{bottom:136px}
-  .queue-drawer{inset:0 0 58px 0;width:100vw}
+  .queue-drawer{inset:0 0 0 0;width:100vw}
   .profile-stats{grid-template-columns:repeat(2,1fr)}
+  .dock-mini-progress{display:block}
+  .now-expand-hint{display:none}
+  .np-handle{display:block}
+  .np-body{grid-template-columns:1fr;align-items:stretch;gap:20px;padding-top:4px}
+  .np-art-frame{max-width:min(300px,68vw,38vh)}
+  .np-transport{max-width:none;justify-content:space-between;gap:2px}
+  .np-ctrl{width:44px;height:44px}
+  .np-play-big{width:64px;height:64px}
+  .np-vol-row{display:none}
+}
+@media(min-width:781px){
+  .np-options{grid-template-columns:repeat(6,minmax(0,1fr))}
 }
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -714,14 +896,20 @@ a{color:inherit}
 
 <!-- Fixed Audio Player Dock -->
 <footer class="player" aria-label="Audio player">
+  <div class="dock-mini-progress" aria-hidden="true"><i id="dockMiniFill"></i></div>
   <div class="now">
-    <div class="now-art" id="nowArt">
-      <img src="/images/cover-urban.jpg" alt="Now playing cover" referrerpolicy="no-referrer">
-    </div>
-    <div class="now-copy">
-      <div class="now-title" id="nowTitle">Choose a track</div>
-      <div class="now-artist" id="nowArtist">Full tracks ready to stream</div>
-    </div>
+    <button class="now-open" id="expandPlayerBtn" type="button" aria-label="Open full player controls" title="Open full player">
+      <div class="now-art" id="nowArt">
+        <img src="/images/cover-urban.jpg" alt="Now playing cover" referrerpolicy="no-referrer">
+      </div>
+      <div class="now-copy">
+        <div class="now-title" id="nowTitle">Choose a track</div>
+        <div class="now-artist" id="nowArtist">Tap to open player · Full tracks</div>
+      </div>
+      <span class="now-expand-hint" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+      </span>
+    </button>
     <button class="icon-btn" id="playerLikeBtn" type="button" aria-label="Favorite track" title="Favorite">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>
     </button>
@@ -801,6 +989,130 @@ a{color:inherit}
     <span>Favorites</span>
   </button>
 </nav>
+
+<!-- Full-screen Now Playing View -->
+<section class="np-sheet" id="nowPlayingSheet" role="dialog" aria-modal="true" aria-label="Now playing controls" hidden>
+  <div class="np-backdrop" aria-hidden="true">
+    <img id="npBgImg" src="/images/cover-urban.jpg" alt="" referrerpolicy="no-referrer">
+  </div>
+  <div class="np-shell">
+    <div class="np-handle" id="npHandle" aria-hidden="true"></div>
+    <div class="np-topbar" id="npTopbar">
+      <button class="np-top-btn" id="npCloseBtn" type="button" aria-label="Minimize player" title="Minimize">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="np-top-meta">
+        <div class="np-top-label" id="npTopLabel">Now playing</div>
+        <div class="np-top-sub" id="npTopSub">Full-length audio</div>
+      </div>
+      <button class="np-top-btn" id="npQueueBtn" type="button" aria-label="Up next queue" title="Up next">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+      </button>
+    </div>
+
+    <div class="np-body">
+      <div class="np-art-stage">
+        <div class="np-art-frame">
+          <img id="npArtImg" src="/images/cover-urban.jpg" alt="Current song cover" referrerpolicy="no-referrer">
+        </div>
+      </div>
+
+      <div class="np-controls-col">
+        <div class="np-track-head">
+          <div class="np-title-wrap">
+            <h2 class="np-title" id="npTitle">Choose a track</h2>
+            <p class="np-artist" id="npArtist">ICONIC SONG</p>
+            <div class="np-meta-line tabular" id="npMetaLine">Full track · Ready to play</div>
+          </div>
+          <button class="np-like-btn" id="npLikeBtn" type="button" aria-label="Favorite track" title="Favorite">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>
+          </button>
+        </div>
+
+        <div class="np-seek-wrap">
+          <input class="np-seek-input" id="npSeekSlider" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek position">
+          <div class="np-times tabular">
+            <span id="npElapsed">0:00</span>
+            <span id="npDuration">0:00</span>
+          </div>
+        </div>
+
+        <div class="np-transport">
+          <button class="np-ctrl" id="npShuffleBtn" type="button" aria-label="Shuffle" title="Shuffle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+          </button>
+          <button class="np-ctrl" id="npPrevBtn" type="button" aria-label="Previous song" title="Previous">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6V5zm3.5 7 9.5 6V6l-9.5 6z"/></svg>
+          </button>
+          <button class="np-ctrl np-skip" id="npBack10Btn" type="button" aria-label="Rewind 10 seconds" title="Back 10s">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><text x="12" y="15.2" text-anchor="middle" fill="currentColor" stroke="none" font-size="7.2" font-weight="700">10</text></svg>
+          </button>
+          <button class="np-play-big" id="npPlayBtn" type="button" aria-label="Play or pause">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>
+          </button>
+          <button class="np-ctrl np-skip" id="npFwd10Btn" type="button" aria-label="Forward 10 seconds" title="Forward 10s">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/><text x="12" y="15.2" text-anchor="middle" fill="currentColor" stroke="none" font-size="7.2" font-weight="700">10</text></svg>
+          </button>
+          <button class="np-ctrl" id="npNextBtn" type="button" aria-label="Next song" title="Next">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2V5zM5 18l9.5-6L5 6v12z"/></svg>
+          </button>
+          <button class="np-ctrl" id="npRepeatBtn" type="button" aria-label="Repeat" title="Repeat: Off">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+          </button>
+        </div>
+
+        <div class="np-options">
+          <button class="np-opt-btn" id="npCacheBtn" type="button" aria-label="Save offline">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+            <span id="npCacheLabel">Offline</span>
+          </button>
+          <button class="np-opt-btn" id="npAddPlBtn" type="button" aria-label="Add to playlist">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Playlist</span>
+          </button>
+          <button class="np-opt-btn" id="npDownloadBtn" type="button" aria-label="Download MP3">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            <span>Download</span>
+          </button>
+          <button class="np-opt-btn" id="npShareBtn" type="button" aria-label="Share song">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
+            <span>Share</span>
+          </button>
+          <button class="np-opt-btn" id="npSpeedBtn" type="button" aria-label="Playback speed">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+            <span class="tabular" id="npSpeedLabel">1x Speed</span>
+          </button>
+          <button class="np-opt-btn" id="npSleepBtn" type="button" aria-label="Sleep timer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            <span class="tabular" id="npSleepLabel">Timer</span>
+          </button>
+        </div>
+
+        <div class="np-vol-row">
+          <button class="icon-btn" id="npMuteBtn" type="button" aria-label="Mute or unmute">
+            <svg id="npVolIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
+          </button>
+          <input class="vol-slider" id="npVolumeSlider" type="range" min="0" max="1" step="0.02" value="0.85" aria-label="Volume">
+        </div>
+
+        <div class="np-upnext" id="npUpNextWrap" hidden>
+          <div class="np-upnext-head">
+            <span>Up next</span>
+            <button class="btn btn-ghost" type="button" id="npSeeQueueBtn" style="height:28px;padding:0 10px;font-size:12px">View queue</button>
+          </div>
+          <button class="np-upnext-next" id="npNextCardBtn" type="button">
+            <img id="npNextImg" src="/images/cover-afro.jpg" alt="" referrerpolicy="no-referrer">
+            <div style="min-width:0;flex:1">
+              <b id="npNextTitle">Next track</b>
+              <small id="npNextArtist">Artist</small>
+            </div>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
 
 <!-- Queue Drawer -->
 <div class="drawer-backdrop" id="queueBackdrop" hidden></div>
@@ -995,6 +1307,8 @@ a{color:inherit}
   const REMOVE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>';
   const VOL_ON = '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>';
   const VOL_OFF = '<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6M16 9l6 6"/>';
+  const REPEAT_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
+  const REPEAT_ONE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/><path d="M11 10h1v4"/></svg>';
 
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtTime = sec => {
@@ -1037,6 +1351,13 @@ a{color:inherit}
   let authMode = 'login';
   let ncsFiltersLoaded = false;
   let pendingPlaylistTrack = null;
+  let isSeekingNP = false;
+  const SPEED_STEPS = [1, 1.25, 1.5, 2, 0.75];
+  let speedIdx = 0;
+  const SLEEP_STEPS = [0, 15, 30, 60];
+  let sleepIdx = 0;
+  let sleepDeadline = 0;
+  let sleepInterval = null;
 
   const playlistToken = (location.pathname.match(/^\/playlist\/([A-Za-z0-9_-]{8,40})\/?$/) || [])[1] || null;
   let plOwner = false, plId = null, plTitle = '', plShareToken = playlistToken, plSongs = [];
@@ -1245,6 +1566,171 @@ a{color:inherit}
     img.onerror = () => { img.src = fallbackCoverFor(track.id); };
   }
 
+  function getUpNextTrack() {
+    if (!activeQueue.length || activeQueue.length < 2) return null;
+    const curIdx = activeQueue.findIndex(t => currentTrack && String(t.id) === String(currentTrack.id));
+    if (curIdx < 0) return activeQueue[0];
+    return activeQueue[(curIdx + 1) % activeQueue.length];
+  }
+
+  function updateNowPlayingUI() {
+    const sheet = $('#nowPlayingSheet');
+    sheet.classList.toggle('is-paused', !isPlaying);
+    $('#npPlayBtn').innerHTML = isPlaying ? PAUSE_SVG : PLAY_SVG;
+    $('#npShuffleBtn').classList.toggle('active', isShuffle);
+    $('#npRepeatBtn').classList.toggle('active', repeatMode > 0);
+    $('#npRepeatBtn').innerHTML = repeatMode === 2 ? REPEAT_ONE_SVG : REPEAT_SVG;
+    $('#npRepeatBtn').title = repeatMode === 0 ? 'Repeat: Off' : repeatMode === 1 ? 'Repeat: All' : 'Repeat: One';
+
+    if (currentTrack) {
+      const cover = trackCover(currentTrack);
+      const fb = fallbackCoverFor(currentTrack.id);
+      const cached = isCachedOffline(currentTrack);
+      const saving = cachingIds.has(String(currentTrack.id));
+      const fav = isFav(currentTrack);
+
+      const artImg = $('#npArtImg');
+      const bgImg = $('#npBgImg');
+      if (artImg.getAttribute('src') !== cover) {
+        artImg.src = cover;
+        artImg.onerror = () => { artImg.src = fb; };
+      }
+      if (bgImg.getAttribute('src') !== cover) {
+        bgImg.src = cover;
+        bgImg.onerror = () => { bgImg.src = fb; };
+      }
+      $('#npTopLabel').textContent = isPlaying ? 'Now playing' : 'Paused';
+      $('#npTopSub').textContent = [currentTrack.mood || 'Music', cached ? 'Saved offline' : 'Full track'].join(' · ');
+      $('#npTitle').textContent = currentTrack.title;
+      $('#npArtist').textContent = currentTrack.artist;
+      $('#npMetaLine').textContent = [currentTrack.album || currentTrack.mood || 'Music', currentTrack.duration || '', cached ? 'Saved offline' : 'Full track'].filter(Boolean).join(' · ');
+
+      $('#npLikeBtn').classList.toggle('liked', fav);
+      $('#npLikeBtn').innerHTML = fav ? HEART_FILLED : HEART_OUTLINE;
+
+      $('#npCacheBtn').classList.toggle('cached', cached);
+      $('#npCacheBtn').disabled = saving;
+      $('#npCacheBtn').innerHTML = (cached ? CHECK_SVG : CLOUD_SVG) + `<span id="npCacheLabel">${saving ? 'Saving...' : cached ? 'Saved' : 'Offline'}</span>`;
+    }
+
+    const nextT = getUpNextTrack();
+    $('#npUpNextWrap').hidden = !nextT;
+    if (nextT) {
+      const nImg = $('#npNextImg');
+      nImg.src = trackCover(nextT);
+      nImg.onerror = () => { nImg.src = fallbackCoverFor(nextT.id); };
+      $('#npNextTitle').textContent = nextT.title;
+      $('#npNextArtist').textContent = [nextT.artist, nextT.duration || ''].filter(Boolean).join(' · ');
+    }
+  }
+
+  function openNowPlaying() {
+    if (!currentTrack) {
+      const list = getVisibleTracks();
+      if (list.length) playFromQueue(list, 0);
+      else { toast('Choose a track first.'); return; }
+    }
+    const sheet = $('#nowPlayingSheet');
+    if (!sheet.hidden) return;
+    updateNowPlayingUI();
+    syncSeekUI();
+    sheet.classList.add('is-opening');
+    sheet.hidden = false;
+    document.body.style.overflow = 'hidden';
+    requestAnimationFrame(() => sheet.classList.remove('is-opening'));
+  }
+
+  function closeNowPlaying() {
+    const sheet = $('#nowPlayingSheet');
+    if (sheet.hidden) return;
+    sheet.hidden = true;
+    document.body.style.overflow = '';
+  }
+
+  function updateSleepLabel() {
+    const btn = $('#npSleepBtn');
+    const lbl = $('#npSleepLabel');
+    if (!sleepDeadline) {
+      btn.classList.remove('active');
+      lbl.textContent = 'Timer';
+      return;
+    }
+    const remSec = Math.max(0, Math.ceil((sleepDeadline - Date.now()) / 1000));
+    const m = Math.floor(remSec / 60);
+    const s = remSec % 60;
+    btn.classList.add('active');
+    lbl.textContent = m > 0 ? `${m}m` : `${s}s`;
+  }
+
+  function cycleSleepTimer() {
+    sleepIdx = (sleepIdx + 1) % SLEEP_STEPS.length;
+    const mins = SLEEP_STEPS[sleepIdx];
+    clearInterval(sleepInterval);
+    sleepInterval = null;
+    if (mins === 0) {
+      sleepDeadline = 0;
+      updateSleepLabel();
+      toast('Sleep timer off');
+      return;
+    }
+    sleepDeadline = Date.now() + mins * 60 * 1000;
+    updateSleepLabel();
+    toast(`Sleep timer: pauses in ${mins} min`);
+    sleepInterval = setInterval(() => {
+      if (Date.now() >= sleepDeadline) {
+        clearInterval(sleepInterval);
+        sleepInterval = null;
+        sleepDeadline = 0;
+        sleepIdx = 0;
+        if (isPlaying) togglePlay();
+        updateSleepLabel();
+        toast('Sleep timer ended — playback paused');
+      } else {
+        updateSleepLabel();
+      }
+    }, 1000);
+  }
+
+  function cyclePlaybackSpeed() {
+    speedIdx = (speedIdx + 1) % SPEED_STEPS.length;
+    const rate = SPEED_STEPS[speedIdx];
+    audio.playbackRate = rate;
+    $('#npSpeedLabel').textContent = `${rate}x Speed`;
+    $('#npSpeedBtn').classList.toggle('active', rate !== 1);
+    toast(`Playback speed: ${rate}x`);
+  }
+
+  function seekBy(seconds) {
+    if (!currentTrack || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+    audio.currentTime = Math.max(0, Math.min(audio.duration, audio.currentTime + seconds));
+    syncSeekUI();
+  }
+
+  function syncSeekUI() {
+    if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+    const pct = Math.min(100, Math.max(0, (audio.currentTime / audio.duration) * 100));
+    $('#progressFill').style.width = pct + '%';
+    $('#dockMiniFill').style.width = pct + '%';
+    $('#elapsedTime').textContent = fmtTime(audio.currentTime);
+    $('#totalTime').textContent = fmtTime(audio.duration);
+    if (!isSeekingNP) {
+      const slider = $('#npSeekSlider');
+      slider.value = String(Math.round(pct * 10));
+      slider.style.setProperty('--seek-pct', pct + '%');
+      $('#npElapsed').textContent = fmtTime(audio.currentTime);
+      $('#npDuration').textContent = fmtTime(audio.duration);
+    }
+    if ('mediaSession' in navigator && 'setPositionState' in navigator.mediaSession) {
+      try {
+        navigator.mediaSession.setPositionState({
+          duration: audio.duration,
+          playbackRate: audio.playbackRate || 1,
+          position: Math.min(audio.currentTime, audio.duration)
+        });
+      } catch {}
+    }
+  }
+
   function updatePlayerUI() {
     $('#playBtn').innerHTML = isPlaying ? PAUSE_SVG : PLAY_SVG;
     if (currentTrack) {
@@ -1261,8 +1747,10 @@ a{color:inherit}
     }
     $('#shuffleBtn').classList.toggle('active', isShuffle);
     $('#repeatBtn').classList.toggle('active', repeatMode > 0);
+    $('#repeatBtn').innerHTML = repeatMode === 2 ? REPEAT_ONE_SVG : REPEAT_SVG;
     $('#repeatBtn').title = repeatMode === 0 ? 'Repeat: Off' : repeatMode === 1 ? 'Repeat: All' : 'Repeat: One';
     if (currentTrack) updateHero(currentTrack);
+    updateNowPlayingUI();
     if ('mediaSession' in navigator) {
       try { navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused'; } catch {}
     }
@@ -1306,12 +1794,18 @@ a{color:inherit}
     $('#elapsedTime').textContent = '0:00';
     $('#totalTime').textContent = track.duration || '--:--';
     $('#progressFill').style.width = '0%';
+    $('#dockMiniFill').style.width = '0%';
+    $('#npElapsed').textContent = '0:00';
+    $('#npDuration').textContent = track.duration || '--:--';
+    $('#npSeekSlider').value = '0';
+    $('#npSeekSlider').style.setProperty('--seek-pct', '0%');
     isPlaying = true;
     updateMediaSession(track);
     updatePlayerUI();
 
     const src = await resolvePlayableSrc(track);
     audio.src = src;
+    audio.playbackRate = SPEED_STEPS[speedIdx];
     audio.currentTime = 0;
     audio.play().catch(err => {
       console.warn('Playback interrupted:', err.message);
@@ -1364,13 +1858,13 @@ a{color:inherit}
     playFromQueue(activeQueue, (curIdx - 1 + activeQueue.length) % activeQueue.length);
   }
 
-  audio.addEventListener('timeupdate', () => {
-    if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
-    $('#progressFill').style.width = Math.min(100, (audio.currentTime / audio.duration) * 100) + '%';
-    $('#elapsedTime').textContent = fmtTime(audio.currentTime);
-    $('#totalTime').textContent = fmtTime(audio.duration);
+  audio.addEventListener('timeupdate', syncSeekUI);
+  audio.addEventListener('loadedmetadata', () => {
+    if (Number.isFinite(audio.duration)) {
+      $('#totalTime').textContent = fmtTime(audio.duration);
+      $('#npDuration').textContent = fmtTime(audio.duration);
+    }
   });
-  audio.addEventListener('loadedmetadata', () => { if (Number.isFinite(audio.duration)) $('#totalTime').textContent = fmtTime(audio.duration); });
   audio.addEventListener('ended', playNext);
   audio.addEventListener('error', () => {
     if (!currentTrack) return;
@@ -1402,11 +1896,100 @@ a{color:inherit}
     const v = Number(e.target.value);
     audio.volume = v;
     if (v > 0) lastVolume = v;
+    $('#npVolumeSlider').value = String(v);
     $('#volIcon').innerHTML = v === 0 ? VOL_OFF : VOL_ON;
+    $('#npVolIcon').innerHTML = v === 0 ? VOL_OFF : VOL_ON;
   });
   $('#muteBtn').addEventListener('click', () => {
-    if (audio.volume > 0) { lastVolume = audio.volume; audio.volume = 0; $('#volumeSlider').value = '0'; $('#volIcon').innerHTML = VOL_OFF; }
-    else { audio.volume = lastVolume || 0.85; $('#volumeSlider').value = String(audio.volume); $('#volIcon').innerHTML = VOL_ON; }
+    if (audio.volume > 0) {
+      lastVolume = audio.volume; audio.volume = 0;
+      $('#volumeSlider').value = '0'; $('#npVolumeSlider').value = '0';
+      $('#volIcon').innerHTML = VOL_OFF; $('#npVolIcon').innerHTML = VOL_OFF;
+    } else {
+      audio.volume = lastVolume || 0.85;
+      $('#volumeSlider').value = String(audio.volume); $('#npVolumeSlider').value = String(audio.volume);
+      $('#volIcon').innerHTML = VOL_ON; $('#npVolIcon').innerHTML = VOL_ON;
+    }
+  });
+
+  // Expanded Now Playing Sheet triggers & gestures
+  $('#expandPlayerBtn').addEventListener('click', openNowPlaying);
+  $('#npCloseBtn').addEventListener('click', closeNowPlaying);
+  $('#npQueueBtn').addEventListener('click', openQueue);
+  $('#npSeeQueueBtn').addEventListener('click', openQueue);
+  $('#npNextCardBtn').addEventListener('click', playNext);
+  $('#npPlayBtn').addEventListener('click', togglePlay);
+  $('#npPrevBtn').addEventListener('click', playPrev);
+  $('#npNextBtn').addEventListener('click', playNext);
+  $('#npBack10Btn').addEventListener('click', () => seekBy(-10));
+  $('#npFwd10Btn').addEventListener('click', () => seekBy(10));
+  $('#npShuffleBtn').addEventListener('click', () => { isShuffle = !isShuffle; updatePlayerUI(); toast(isShuffle ? 'Shuffle on' : 'Shuffle off'); });
+  $('#npRepeatBtn').addEventListener('click', () => { repeatMode = (repeatMode + 1) % 3; updatePlayerUI(); toast(repeatMode === 0 ? 'Repeat off' : repeatMode === 1 ? 'Repeat all' : 'Repeat one'); });
+  $('#npLikeBtn').addEventListener('click', () => currentTrack ? toggleFav(currentTrack) : toast('Choose a track first.'));
+  $('#npCacheBtn').addEventListener('click', () => currentTrack ? cacheTrackOffline(currentTrack) : toast('Choose a track first.'));
+  $('#npAddPlBtn').addEventListener('click', () => currentTrack ? openAddToPlaylist(currentTrack) : toast('Choose a track first.'));
+  $('#npShareBtn').addEventListener('click', () => shareTrack(currentTrack));
+  $('#npDownloadBtn').addEventListener('click', () => currentTrack ? downloadTrack(currentTrack) : toast('Choose a track first.'));
+  $('#npSpeedBtn').addEventListener('click', cyclePlaybackSpeed);
+  $('#npSleepBtn').addEventListener('click', cycleSleepTimer);
+  $('#npMuteBtn').addEventListener('click', () => $('#muteBtn').click());
+  $('#npVolumeSlider').addEventListener('input', e => {
+    const v = Number(e.target.value);
+    audio.volume = v;
+    if (v > 0) lastVolume = v;
+    $('#volumeSlider').value = String(v);
+    $('#volIcon').innerHTML = v === 0 ? VOL_OFF : VOL_ON;
+    $('#npVolIcon').innerHTML = v === 0 ? VOL_OFF : VOL_ON;
+  });
+
+  // Smooth drag/scrub on Now Playing seek bar
+  const npSeekSlider = $('#npSeekSlider');
+  npSeekSlider.addEventListener('input', () => {
+    isSeekingNP = true;
+    const pct = Number(npSeekSlider.value) / 10;
+    npSeekSlider.style.setProperty('--seek-pct', pct + '%');
+    if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      $('#npElapsed').textContent = fmtTime((pct / 100) * audio.duration);
+    }
+  });
+  const commitNPSeek = () => {
+    if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      const pct = Number(npSeekSlider.value) / 1000;
+      audio.currentTime = Math.max(0, Math.min(1, pct)) * audio.duration;
+    }
+    isSeekingNP = false;
+    syncSeekUI();
+  };
+  npSeekSlider.addEventListener('change', commitNPSeek);
+  npSeekSlider.addEventListener('pointerup', commitNPSeek);
+  npSeekSlider.addEventListener('pointercancel', () => { isSeekingNP = false; });
+
+  // Swipe down on mobile header/handle to dismiss Now Playing
+  let npDragStartY = null;
+  let npDragDeltaY = 0;
+  const npSheetEl = $('#nowPlayingSheet');
+  const endNpDrag = () => {
+    if (npDragStartY === null) return;
+    npSheetEl.style.transition = '';
+    npSheetEl.style.transform = '';
+    if (npDragDeltaY > 90) closeNowPlaying();
+    npDragStartY = null;
+    npDragDeltaY = 0;
+  };
+  [$('#npTopbar'), $('#npHandle')].forEach(el => {
+    el.addEventListener('touchstart', e => {
+      if (e.touches.length !== 1) return;
+      npDragStartY = e.touches[0].clientY;
+      npDragDeltaY = 0;
+      npSheetEl.style.transition = 'none';
+    }, { passive: true });
+    el.addEventListener('touchmove', e => {
+      if (npDragStartY === null) return;
+      npDragDeltaY = Math.max(0, e.touches[0].clientY - npDragStartY);
+      if (npDragDeltaY > 0) npSheetEl.style.transform = `translateY(${npDragDeltaY}px)`;
+    }, { passive: true });
+    el.addEventListener('touchend', endNpDrag);
+    el.addEventListener('touchcancel', endNpDrag);
   });
 
   // Hero triggers
@@ -1414,17 +1997,28 @@ a{color:inherit}
     if (currentTrack) togglePlay();
     else { const list = getVisibleTracks(); if (list.length) playFromQueue(list, 0); else toast('Tracks are loading...'); }
   });
-  $('#heroArtCard').addEventListener('click', () => $('#heroPlayBtn').click());
+  $('#heroArtCard').addEventListener('click', () => {
+    if (currentTrack) openNowPlaying();
+    else $('#heroPlayBtn').click();
+  });
   $('#heroShareBtn').addEventListener('click', () => shareTrack(currentTrack || getVisibleTracks()[0] || null));
 
   // Keyboard shortcuts
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { document.querySelectorAll('.modal-layer').forEach(m => { m.hidden = true; }); closeQueue(); return; }
+    if (e.key === 'Escape') {
+      const anyModal = [...document.querySelectorAll('.modal-layer')].some(m => !m.hidden);
+      if (!$('#queueDrawer').hidden) { closeQueue(); return; }
+      if (anyModal) { document.querySelectorAll('.modal-layer').forEach(m => { m.hidden = true; }); return; }
+      if (!$('#nowPlayingSheet').hidden) { closeNowPlaying(); return; }
+      return;
+    }
     const tag = (e.target && e.target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
     if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
-    if (e.code === 'ArrowRight' && Number.isFinite(audio.duration)) audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
-    if (e.code === 'ArrowLeft' && Number.isFinite(audio.duration)) audio.currentTime = Math.max(0, audio.currentTime - 5);
+    if (e.code === 'ArrowRight') { if (e.shiftKey) playNext(); else seekBy(5); }
+    if (e.code === 'ArrowLeft') { if (e.shiftKey) playPrev(); else seekBy(-5); }
+    if (e.key === 'n' || e.key === 'N') playNext();
+    if (e.key === 'p' || e.key === 'P') playPrev();
   });
 
   // Filtering
