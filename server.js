@@ -75,35 +75,9 @@ async function init() {
     added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (playlist_id, song_id)
   )`);
-  await seedDemoSongs();
+  await pool.query("DELETE FROM songs WHERE (title, artist) IN (('Golden Hour','The Sunsets'),('Midnight Drive','Nova & Friends'),('Ocean Eyes','Mira Sol'),('Electric Dreams','Kairo'),('Safari Nights','Juma Wave'),('Soft Landing','Luna Grey'))");
 }
 
-// The built-in demo tracks are seeded once so playlists and share links can reference them by id.
-const demoSeed = [
-  { title: 'Golden Hour', artist: 'The Sunsets', mood: 'Afrobeats', caption: 'Summer Frequencies', file: 'golden-hour', cover: 'cover-golden-hour.jpg', seconds: 29 },
-  { title: 'Midnight Drive', artist: 'Nova & Friends', mood: 'Amapiano', caption: 'After Dark', file: 'midnight-drive', cover: 'cover-midnight-drive.jpg', seconds: 27 },
-  { title: 'Ocean Eyes', artist: 'Mira Sol', mood: 'Chill', caption: 'Blue Notes', file: 'ocean-eyes', cover: 'cover-ocean-eyes.jpg', seconds: 35 },
-  { title: 'Electric Dreams', artist: 'Kairo', mood: 'Hip-hop', caption: 'Neon City', file: 'electric-dreams', cover: 'cover-electric-dreams.jpg', seconds: 24 },
-  { title: 'Safari Nights', artist: 'Juma Wave', mood: 'Bongo', caption: 'New Horizons', file: 'safari-nights', cover: 'cover-safari-nights.jpg', seconds: 30 },
-  { title: 'Soft Landing', artist: 'Luna Grey', mood: 'Chill', caption: 'Quiet Places', file: 'soft-landing', cover: 'cover-soft-landing.jpg', seconds: 36 }
-];
-async function seedDemoSongs() {
-  const dir = path.join(__dirname, 'public', 'demo');
-  for (const [index, demo] of demoSeed.entries()) {
-    const existing = await pool.query('SELECT id FROM songs WHERE title=$1 AND artist=$2 LIMIT 1', [demo.title, demo.artist]);
-    if (existing.rowCount) continue;
-    const audioPath = path.join(dir, demo.file + '.mp3');
-    if (!fs.existsSync(audioPath)) continue;
-    const coverPath = path.join(dir, demo.cover);
-    const audio = await fs.promises.readFile(audioPath);
-    const cover = fs.existsSync(coverPath) ? await fs.promises.readFile(coverPath) : null;
-    await pool.query(
-      `INSERT INTO songs(title,artist,caption,mood,audio_data,audio_mime,cover_data,cover_mime,duration_seconds,created_at)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9, NOW() - ($10 * INTERVAL '1 minute'))`,
-      [demo.title, demo.artist, demo.caption, demo.mood, audio, 'audio/mpeg', cover, cover ? 'image/jpeg' : null, demo.seconds, index]
-    );
-  }
-}
 function songDuration(seconds) {
   return Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') : '';
 }
@@ -191,36 +165,6 @@ app.post('/api/songs', uploadLimiter, (req,res,next) => {
 });
 app.delete('/api/admin/songs/:id', requireAdmin, async (req,res,next) => {
   try { await pool.query('DELETE FROM songs WHERE id=$1',[req.params.id]); res.json({ok:true}); } catch(e){next(e);}
-});
-
-// Toptu metadata lookup only. Audio must be uploaded by a user with sharing rights.
-/*
-Created by : febry.is-a.dev
-GitHub : vandebry10-star
-Date : 13-07-2026
-Do not remove the creator's watermark, please respect the creator.
-*/
-app.get('/api/toptu/metadata', uploadLimiter, async (req,res) => {
-  try {
-    const input = String(req.query.url || '').trim();
-    let videoId = input;
-    if (/^https?:\/\//i.test(input)) {
-      let parsed;
-      try { parsed = new URL(input); } catch { return res.status(400).json({error:'Weka YouTube URL sahihi.'}); }
-      if (parsed.hostname === 'youtu.be') videoId = parsed.pathname.split('/').filter(Boolean)[0] || '';
-      else if (['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com'].includes(parsed.hostname)) {
-        videoId = parsed.searchParams.get('v') || parsed.pathname.match(/\/(?:shorts|embed)\/([\w-]{11})/)?.[1] || '';
-      } else return res.status(400).json({error:'URL ya YouTube pekee inakubaliwa.'});
-    }
-    if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return res.status(400).json({error:'Weka YouTube URL au video ID sahihi.'});
-    const response = await fetch('https://toptu.pl/check?q=' + encodeURIComponent(videoId), {headers:{'Accept':'application/json'}});
-    if (!response.ok) return res.status(502).json({error:'Toptu haikupatikana kwa sasa.'});
-    const data = await response.json();
-    res.json({videoId, metadata:data, source:'Toptu'});
-  } catch (e) {
-    console.error('Toptu metadata lookup failed:',e.message);
-    res.status(502).json({error:'Imeshindikana kupata taarifa za wimbo kutoka Toptu.'});
-  }
 });
 
 // Velixs NCS (NoCopyrightSounds royalty-free catalog). The API key stays on the server.
@@ -492,7 +436,9 @@ app.get('/api/songs/:id/:kind', async (req,res,next) => {
     if(!q.rowCount) return res.sendStatus(404);
     const audio=req.params.kind==='audio', data=audio?q.rows[0].audio_data:q.rows[0].cover_data, mime=audio?q.rows[0].audio_mime:q.rows[0].cover_mime;
     if(!data) return res.sendStatus(404);
-    res.set('Content-Type',mime);res.set('Content-Length',String(data.length));res.set('Cache-Control','public, max-age=3600');res.send(data);
+    res.set('Content-Type',mime);res.set('Content-Length',String(data.length));res.set('Cache-Control','public, max-age=3600');
+    if(audio && req.query.download === '1') res.set('Content-Disposition','attachment; filename="iconic-song-'+req.params.id+'.mp3"');
+    res.send(data);
   } catch(e){next(e);}
 });
 const distDir = path.join(__dirname, 'dist');
