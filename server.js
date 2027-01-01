@@ -6,6 +6,7 @@ const bcrypt = require('bcryptjs');
 const rateLimit = require('express-rate-limit');
 const multer = require('multer');
 const path = require('path');
+const fs = require('fs');
 const { Readable } = require('stream');
 
 const app = express();
@@ -179,7 +180,7 @@ function ncsCacheSet(key, value, ttlMs) {
 }
 async function ncsRequest(params) {
   const key = process.env.apikey;
-  if (!key) throw httpError(503, 'NCS API key (apikey) haijawekwa kwenye server.');
+  if (!key) throw httpError(503, 'Huduma ya nyimbo haijawekwa kwenye server.');
   const url = new URL(NCS_API);
   url.searchParams.set('apikey', key);
   for (const [name, value] of Object.entries(params)) {
@@ -191,7 +192,8 @@ async function ncsRequest(params) {
     body = await response.json();
   } catch { response = null; }
   if (!response || !response.ok || !body || body.success !== true) {
-    throw httpError(502, (body && typeof body.message === 'string' && body.message) || 'Velixs API haipatikani kwa sasa. Jaribu tena baadaye.');
+    console.error('NCS lookup failed:', body && body.message);
+    throw httpError(502, 'Huduma ya nyimbo haipatikani kwa sasa. Jaribu tena baadaye.');
   }
   return body;
 }
@@ -342,111 +344,6 @@ app.post('/api/ncs/import', uploadLimiter, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// YouTube Data API v3 — song discovery; playback uses the official YouTube embed player.
-const YT_API = 'https://www.googleapis.com/youtube/v3';
-const ytCache = new Map();
-const ytLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 40, standardHeaders: true, legacyHeaders: false });
-
-function ytCacheGet(key) {
-  const hit = ytCache.get(key);
-  if (!hit) return null;
-  if (hit.expires < Date.now()) { ytCache.delete(key); return null; }
-  return hit.value;
-}
-function ytCacheSet(key, value, ttlMs) {
-  if (ytCache.size > 100) ytCache.clear();
-  ytCache.set(key, { value, expires: Date.now() + ttlMs });
-}
-function ytDurationSeconds(iso) {
-  const match = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(String(iso || ''));
-  if (!match) return 0;
-  return (Number(match[1]) || 0) * 86400 + (Number(match[2]) || 0) * 3600 + (Number(match[3]) || 0) * 60 + (Number(match[4]) || 0);
-}
-async function youtubeApi(pathname, params) {
-  const key = process.env.YOUTUBE_API_KEY;
-  if (!key) throw httpError(503, 'YouTube API key (YOUTUBE_API_KEY) haijawekwa kwenye server.');
-  const url = new URL(YT_API + pathname);
-  url.searchParams.set('key', key);
-  for (const [name, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null && value !== '') url.searchParams.set(name, value);
-  }
-  let response = null, body = null;
-  try {
-    response = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
-    body = await response.json();
-  } catch { response = null; }
-  if (!response || !response.ok || !body) {
-    const reason = body?.error?.errors?.[0]?.reason || '';
-    const details = (body?.error?.details || []).map(detail => detail?.reason || '').join(' ');
-    const code = body?.error?.code || (response ? response.status : 502);
-    console.error('YouTube API error:', code, reason, details);
-    if (reason === 'quotaExceeded' || reason === 'dailyLimitExceeded') throw httpError(429, 'YouTube API quota imeisha kwa sasa. Jaribu tena baadaye.');
-    if (reason === 'keyInvalid' || reason === 'badRequest' || /API_KEY_INVALID|KEY_INVALID/.test(details)) throw httpError(502, 'YOUTUBE_API_KEY si sahihi. Weka key sahihi ya YouTube Data API v3.');
-    if (reason === 'accessNotConfigured' || reason === 'SERVICE_DISABLED') throw httpError(502, 'YouTube Data API v3 haijawashwa kwenye Google Cloud project yako.');
-    if (reason === 'ipRefererBlocked' || /HTTP_REFERRER_BLOCKED|IP_ADDRESS_BLOCKED|REFERER_BLOCKED/.test(details)) throw httpError(502, 'YouTube API key imezuiwa kwa server hii. Ondoa referrer restriction kwenye Google Cloud.');
-    throw httpError(502, 'YouTube API imeshindikana kwa sasa. Jaribu tena.');
-  }
-  return body;
-}
-function youtubeSong(item) {
-  const snippet = item?.snippet || {};
-  const thumbs = snippet.thumbnails || {};
-  const thumbnail = (thumbs.high || thumbs.medium || thumbs.default || {}).url || '';
-  const seconds = ytDurationSeconds(item?.contentDetails?.duration);
-  const videoId = typeof item?.id === 'string' ? item.id : String(item?.id?.videoId || '');
-  return {
-    videoId,
-    title: String(snippet.title || '').trim(),
-    artist: String(snippet.channelTitle || '').trim(),
-    thumbnail,
-    duration: seconds ? Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') : '',
-    url: videoId ? 'https://www.youtube.com/watch?v=' + videoId : ''
-  };
-}
-async function youtubeSongsFromSearch(query) {
-  const search = await youtubeApi('/search', {
-    part: 'snippet', type: 'video', videoCategoryId: '10', maxResults: '12',
-    q: query, safeSearch: 'strict'
-  });
-  const ids = (search.items || []).map(item => item?.id?.videoId).filter(Boolean).slice(0, 12);
-  if (!ids.length) return [];
-  const details = await youtubeApi('/videos', { part: 'snippet,contentDetails,status', id: ids.join(','), maxResults: '12' });
-  return (details.items || [])
-    .filter(item => item?.status?.embeddable !== false && item?.status?.privacyStatus !== 'private')
-    .map(youtubeSong)
-    .filter(song => song.videoId && song.title);
-}
-app.get('/api/youtube/songs', ytLimiter, async (req, res, next) => {
-  try {
-    const query = String(req.query.q || '').trim().replace(/\s+/g, ' ');
-    if (query && (query.length < 2 || query.length > 80)) return res.status(400).json({ error: 'Weka neno la kutafuta (herufi 2 hadi 80).' });
-    const cacheKey = query ? 'q:' + query.toLowerCase() : 'chart';
-    const cached = ytCacheGet(cacheKey);
-    if (cached) return res.json(cached);
-    let songs = [];
-    if (query) {
-      songs = await youtubeSongsFromSearch(query);
-    } else {
-      try {
-        const chart = await youtubeApi('/videos', {
-          part: 'snippet,contentDetails,status', chart: 'mostPopular',
-          videoCategoryId: '10', regionCode: 'TZ', maxResults: '12'
-        });
-        songs = (chart.items || [])
-          .filter(item => item?.status?.embeddable !== false && item?.status?.privacyStatus !== 'private')
-          .map(youtubeSong)
-          .filter(song => song.videoId && song.title);
-      } catch (chartError) {
-        if (chartError.status === 503 || chartError.status === 429 || /api key|quota/i.test(chartError.message || '')) throw chartError;
-        songs = await youtubeSongsFromSearch('afrobeats');
-      }
-    }
-    const payload = { songs, query, source: query ? 'search' : 'chart' };
-    if (songs.length) ytCacheSet(cacheKey, payload, 5 * 60 * 1000);
-    res.json(payload);
-  } catch (e) { next(e); }
-});
-
 app.get('/api/songs', async (req,res,next) => {
   try { const q=await pool.query('SELECT id,title,artist,caption,mood,created_at,cover_mime FROM songs ORDER BY created_at DESC'); res.json({songs:q.rows.map(s=>({...s,coverUrl:s.cover_mime?'/api/songs/'+s.id+'/cover':null,audioUrl:'/api/songs/'+s.id+'/audio'}))}); } catch(e){next(e);}
 });
@@ -460,7 +357,9 @@ app.get('/api/songs/:id/:kind', async (req,res,next) => {
     res.set('Content-Type',mime);res.set('Content-Length',String(data.length));res.set('Cache-Control','public, max-age=3600');res.send(data);
   } catch(e){next(e);}
 });
-app.get('/admin', (req,res) => res.sendFile(path.join(__dirname, 'admin.html')));
-app.use(express.static(__dirname));
+const distDir = path.join(__dirname, 'dist');
+const webDir = fs.existsSync(path.join(distDir, 'index.html')) ? distDir : __dirname;
+app.get('/admin', (req,res) => res.sendFile(path.join(webDir, 'admin.html')));
+app.use(express.static(webDir));
 app.use((err,req,res,next) => { console.error(err); if(err instanceof multer.MulterError) return res.status(400).json({error:err.code==='LIMIT_FILE_SIZE'?'File imezidi 25MB.':'Upload haikukubaliwa.'}); if(err.status) return res.status(err.status).json({error:err.message}); res.status(500).json({error:err.message==='Aina ya file hairuhusiwi.'?err.message:'Hitilafu ya server. Jaribu tena.'}); });
 init().then(() => app.listen(process.env.PORT || 3000, () => console.log('ICONIC SONG server ready'))).catch(err => { console.error('Database startup failed:', err); process.exit(1); });
