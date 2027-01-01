@@ -99,8 +99,8 @@ refresh();
 
 <script>
 fetch('/api/songs').then(r=>r.ok?r.json():{songs:[]}).then(d=>{
- const uploaded=(d.songs||[]).map(s=>({...s,icon:'♫',bg:'linear-gradient(135deg,#1d776e,#31315c)',album:s.caption||'ICONIC SONG',duration:'',i:0}));
- if(uploaded.length){songs=uploaded.concat(songs);render();}
+ const uploaded=(d.songs||[]).map(s=>({...s,icon:'♫',bg:'linear-gradient(135deg,#1d776e,#31315c)',album:s.caption||'ICONIC SONG',duration:''}));
+ if(uploaded.length){songs=uploaded.concat(songs);songs.forEach((s,i)=>s.i=i);render();}
 }).catch(()=>{});
 </script>
 
