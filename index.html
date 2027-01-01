@@ -53,6 +53,13 @@ body{background:radial-gradient(ellipse at 78% 5%,#24205255,transparent 34%),rad
 <section class="hero"><div class="hero-copy"><div class="eyebrow">✦ YOUR MUSIC UNIVERSE</div><h2>Feel every<br>beat.</h2><p>Discover sounds that move you. From fresh discoveries to timeless favorites — your next vibe is waiting.</p><button class="primary" onclick="playTrack(0)">▶ &nbsp; Start listening</button></div><div class="hero-art"></div></section>
 <section class="section"><div class="section-head"><h3>Browse by mood</h3><button class="see-all" onclick="setMood('All')">View all</button></div><div class="chips" id="moods"><button class="chip active" data-mood="All">All vibes</button><button class="chip" data-mood="Afrobeats">Afrobeats</button><button class="chip" data-mood="Amapiano">Amapiano</button><button class="chip" data-mood="Bongo">Bongo Flava</button><button class="chip" data-mood="Chill">Chill</button><button class="chip" data-mood="Hip-hop">Hip-hop</button></div></section>
 <section class="section" id="trending"><div class="section-head"><h3>Trending right now</h3><button class="see-all">Made for your mood ↗</button></div><div class="cards" id="cards"></div><div class="empty" id="empty">No songs found. Try another search.</div></section>
+<section class="section" id="youtubeDiscover">
+ <div class="section-head"><h3>Discover on YouTube</h3><span class="see-all">Fresh discoveries</span></div>
+ <form id="youtubeSearchForm" class="youtube-search"><input id="youtubeQuery" type="search" maxlength="100" value="Tanzania official music video" placeholder="Tafuta nyimbo au msanii..." aria-label="Tafuta YouTube"><button type="submit" id="youtubeSearchBtn">Tafuta</button></form>
+ <div class="add-status" id="youtubeStatus" role="status">Inatafuta nyimbo...</div>
+ <div class="youtube-grid" id="youtubeResults"></div>
+ <p class="ncs-note">Hapa unaona video na taarifa zake. YouTube haitoi audio ya kuicheza ndani ya player ya ICONIC SONG.</p>
+</section>
 <section class="section"><div class="section-head"><h3>Popular tracks</h3><button class="see-all">See all</button></div><div class="list" id="tracklist"></div></section>
 <section class="section" id="playlistsSection"><div class="section-head"><h3>Your playlists</h3><button class="see-all" type="button" id="createPlaylistBtn2">+ New playlist</button></div><div class="pl-grid" id="playlistGrid"></div></section>
 <section class="section" id="playlistView" hidden>
@@ -555,3 +562,35 @@ body.playlist-view .main > section:not(#playlistView){display:none}
 </script>
 
 </body></html>
+<style>
+.youtube-search{display:flex;gap:8px;margin:0 0 12px}
+.youtube-search input{flex:1;min-width:0;padding:12px 14px;background:#10162a;border:1px solid #a4b8ff22;border-radius:11px;color:#fff;outline:0}
+.youtube-search button{padding:0 17px;border-radius:11px;background:#75f0d0;color:#071311;font-weight:800;font-size:11px}
+.youtube-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.youtube-card{display:block;min-width:0;overflow:hidden;text-decoration:none;color:inherit;background:#11172a;border:1px solid #a4b8ff18;border-radius:13px}
+.youtube-card img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;background:#20283b}
+.youtube-card div{padding:9px 10px}
+.youtube-card b{display:block;font-size:11px;line-height:1.45;max-height:3em;overflow:hidden}
+.youtube-card small{display:block;color:#8992ad;font-size:10px;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:680px){.youtube-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.youtube-search button{padding:0 12px}}
+</style>
+<script>
+(()=>{
+ const form=document.querySelector('#youtubeSearchForm'),input=document.querySelector('#youtubeQuery'),status=document.querySelector('#youtubeStatus'),results=document.querySelector('#youtubeResults'),button=document.querySelector('#youtubeSearchBtn');
+ if(!form)return;
+ const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ async function search(q){
+  status.textContent='Inatafuta...';results.innerHTML='';button.disabled=true;
+  try{
+   const r=await fetch('/api/youtube/search?q='+encodeURIComponent(q)),d=await r.json();
+   if(!r.ok)throw new Error(d.error||'Utafutaji haujafanikiwa.');
+   if(!d.videos.length){status.textContent='Hakuna matokeo yaliyopatikana.';return}
+   status.textContent='Matokeo '+d.videos.length+' yamepatikana.';
+   results.innerHTML=d.videos.map(v=>'<a class="youtube-card" href="https://www.youtube.com/watch?v='+encodeURIComponent(v.videoId)+'" target="_blank" rel="noopener noreferrer"><img src="'+esc(v.thumbnail)+'" alt="" loading="lazy"><div><b>'+esc(v.title)+'</b><small>'+esc(v.channel)+'</small></div></a>').join('');
+  }catch(err){status.textContent=err.message}
+  finally{button.disabled=false}
+ }
+ form.addEventListener('submit',e=>{e.preventDefault();const q=input.value.trim();if(q.length>=2)search(q);else status.textContent='Andika jina la wimbo au msanii.'});
+ search(input.value);
+})();
+</script>
