@@ -11,29 +11,210 @@ const crypto = require('crypto');
 const { Readable } = require('stream');
 
 const app = express();
-const required = ['DATABASE_URL', 'SESSION_SECRET', 'ADMIN_EMAIL'];
-for (const key of required) if (!process.env[key]) throw new Error('Missing environment variable: ' + key);
-if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+if (!process.env.SESSION_SECRET) console.warn('[AI Studio] SESSION_SECRET not set — using ephemeral session secret');
+app.set('trust proxy', 1);
 
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: process.env.DATABASE_URL.includes('sslmode=require') ? { rejectUnauthorized: false } : undefined
-});
+// In-memory mock fallback for environments without a reachable PostgreSQL database.
+function createMockPool() {
+  const users = [];
+  const songs = [];
+  const playlists = [];
+  const playlistSongs = [];
+  const playlistExt = [];
+  let nextUserId = 1, nextSongId = 1, nextPlaylistId = 1;
+  const dupError = () => Object.assign(new Error('duplicate key value violates unique constraint'), { code: '23505' });
+  const songPublic = s => ({
+    id: s.id, title: s.title, artist: s.artist, caption: s.caption, mood: s.mood,
+    created_at: s.created_at, cover_mime: s.cover_mime, duration_seconds: s.duration_seconds
+  });
+  return {
+    async query(text, params = []) {
+      const q = String(text).replace(/\s+/g, ' ').trim();
+      if (/^(CREATE|ALTER) TABLE/i.test(q) || /^UPDATE users SET role/i.test(q) || /^DELETE FROM songs WHERE \(title, artist\)/i.test(q) || q === 'SELECT 1') {
+        return { rows: [], rowCount: 0 };
+      }
+      if (/^SELECT id,email,role FROM users WHERE id=\$1$/i.test(q)) {
+        const u = users.find(x => String(x.id) === String(params[0]));
+        return { rows: u ? [{ id: u.id, email: u.email, role: u.role }] : [], rowCount: u ? 1 : 0 };
+      }
+      if (/^SELECT id,email,role,display_name,created_at FROM users WHERE id=\$1$/i.test(q) || /^SELECT id,email,role,created_at FROM users WHERE id=\$1$/i.test(q)) {
+        const u = users.find(x => String(x.id) === String(params[0]));
+        return { rows: u ? [{ id: u.id, email: u.email, role: u.role, display_name: u.display_name || '', created_at: u.created_at }] : [], rowCount: u ? 1 : 0 };
+      }
+      if (/^UPDATE users SET display_name=\$1 WHERE id=\$2 RETURNING/i.test(q)) {
+        const u = users.find(x => String(x.id) === String(params[1]));
+        if (!u) return { rows: [], rowCount: 0 };
+        u.display_name = params[0];
+        return { rows: [{ id: u.id, email: u.email, role: u.role, display_name: u.display_name, created_at: u.created_at }], rowCount: 1 };
+      }
+      if (/^SELECT \* FROM users WHERE email=\$1$/i.test(q)) {
+        const u = users.find(x => x.email === String(params[0]).toLowerCase());
+        return { rows: u ? [u] : [], rowCount: u ? 1 : 0 };
+      }
+      if (/^INSERT INTO users/i.test(q)) {
+        const email = String(params[0]).toLowerCase();
+        if (users.some(x => x.email === email)) throw dupError();
+        const u = { id: nextUserId++, email, password_hash: params[1], role: params[2], display_name: params[3] || email.split('@')[0], created_at: new Date().toISOString() };
+        users.push(u);
+        return { rows: [{ id: u.id, email: u.email, role: u.role, display_name: u.display_name, created_at: u.created_at }], rowCount: 1 };
+      }
+      if (/^SELECT COUNT\(\*\)::int AS count FROM users$/i.test(q)) {
+        return { rows: [{ count: users.length }], rowCount: 1 };
+      }
+      if (/^SELECT COUNT\(\*\)::int AS count FROM songs WHERE uploader_id = \$1$/i.test(q)) {
+        return { rows: [{ count: songs.filter(s => String(s.uploader_id) === String(params[0])).length }], rowCount: 1 };
+      }
+      if (/^SELECT id,email,role,created_at FROM users ORDER BY created_at DESC/i.test(q)) {
+        const rows = [...users].reverse().slice(0, 100).map(u => ({ id: u.id, email: u.email, role: u.role, created_at: u.created_at }));
+        return { rows, rowCount: rows.length };
+      }
+      if (/^SELECT id,title,artist,caption,mood,created_at FROM songs ORDER BY created_at DESC$/i.test(q)) {
+        const rows = [...songs].reverse().map(s => ({ id: s.id, title: s.title, artist: s.artist, caption: s.caption, mood: s.mood, created_at: s.created_at }));
+        return { rows, rowCount: rows.length };
+      }
+      if (/^SELECT id,title,artist,caption,mood,created_at,cover_mime,duration_seconds FROM songs ORDER BY created_at DESC$/i.test(q)) {
+        const rows = [...songs].reverse().map(songPublic);
+        return { rows, rowCount: rows.length };
+      }
+      if (/^INSERT INTO songs/i.test(q)) {
+        const s = {
+          id: nextSongId++, title: params[0], artist: params[1], caption: params[2], mood: params[3],
+          audio_data: params[4], audio_mime: params[5], cover_data: params[6], cover_mime: params[7],
+          uploader_id: params[8] ?? null, duration_seconds: null, created_at: new Date().toISOString()
+        };
+        songs.push(s);
+        return { rows: [{ id: s.id, title: s.title, artist: s.artist, caption: s.caption, mood: s.mood, created_at: s.created_at }], rowCount: 1 };
+      }
+      if (/^DELETE FROM songs WHERE id=\$1$/i.test(q)) {
+        const idx = songs.findIndex(x => String(x.id) === String(params[0]));
+        if (idx >= 0) {
+          const [removed] = songs.splice(idx, 1);
+          for (let i = playlistSongs.length - 1; i >= 0; i--) {
+            if (String(playlistSongs[i].song_id) === String(removed.id)) playlistSongs.splice(i, 1);
+          }
+          return { rows: [{ id: removed.id }], rowCount: 1 };
+        }
+        return { rows: [], rowCount: 0 };
+      }
+      if (/^SELECT id FROM songs WHERE lower\(title\)=lower\(\$1\) AND lower\(artist\)=lower\(\$2\) LIMIT 1$/i.test(q)) {
+        const s = songs.find(x => x.title.toLowerCase() === String(params[0]).toLowerCase() && x.artist.toLowerCase() === String(params[1]).toLowerCase());
+        return { rows: s ? [{ id: s.id }] : [], rowCount: s ? 1 : 0 };
+      }
+      if (/^SELECT id FROM songs WHERE id=\$1$/i.test(q)) {
+        const s = songs.find(x => String(x.id) === String(params[0]));
+        return { rows: s ? [{ id: s.id }] : [], rowCount: s ? 1 : 0 };
+      }
+      if (/^SELECT audio_data,audio_mime,cover_data,cover_mime FROM songs WHERE id=\$1$/i.test(q)) {
+        const s = songs.find(x => String(x.id) === String(params[0]));
+        return { rows: s ? [{ audio_data: s.audio_data, audio_mime: s.audio_mime, cover_data: s.cover_data, cover_mime: s.cover_mime }] : [], rowCount: s ? 1 : 0 };
+      }
+      if (/^SELECT .* FROM playlist_songs ps JOIN songs s ON s\.id = ps\.song_id/i.test(q)) {
+        const rows = playlistSongs
+          .filter(ps => String(ps.playlist_id) === String(params[0]))
+          .map(ps => songs.find(s => String(s.id) === String(ps.song_id)))
+          .filter(Boolean)
+          .map(songPublic);
+        return { rows, rowCount: rows.length };
+      }
+      if (/^SELECT .* FROM playlist_external_songs WHERE playlist_id=\$1/i.test(q)) {
+        const rows = playlistExt.filter(pe => String(pe.playlist_id) === String(params[0]));
+        return { rows, rowCount: rows.length };
+      }
+      if (/^SELECT .* FROM playlists p WHERE p\.owner_id = \$1/i.test(q)) {
+        const rows = playlists
+          .filter(p => String(p.owner_id) === String(params[0]))
+          .reverse()
+          .map(p => ({
+            id: p.id, name: p.name, share_token: p.share_token, created_at: p.created_at,
+            count: playlistSongs.filter(ps => String(ps.playlist_id) === String(p.id)).length
+                 + playlistExt.filter(pe => String(pe.playlist_id) === String(p.id)).length
+          }));
+        return { rows, rowCount: rows.length };
+      }
+      if (/^SELECT COUNT\(\*\)::int AS count FROM playlists WHERE owner_id = \$1$/i.test(q)) {
+        return { rows: [{ count: playlists.filter(p => String(p.owner_id) === String(params[0])).length }], rowCount: 1 };
+      }
+      if (/^INSERT INTO playlists/i.test(q)) {
+        const p = { id: nextPlaylistId++, name: params[0], owner_id: params[1], share_token: params[2], created_at: new Date().toISOString() };
+        playlists.push(p);
+        return { rows: [{ id: p.id, name: p.name, share_token: p.share_token, created_at: p.created_at }], rowCount: 1 };
+      }
+      if (/^SELECT id,name,share_token,created_at FROM playlists WHERE share_token=\$1$/i.test(q)) {
+        const p = playlists.find(x => x.share_token === String(params[0]));
+        return { rows: p ? [{ id: p.id, name: p.name, share_token: p.share_token, created_at: p.created_at }] : [], rowCount: p ? 1 : 0 };
+      }
+      if (/^SELECT id,name,share_token,created_at FROM playlists WHERE id=\$1 AND owner_id=\$2$/i.test(q)) {
+        const p = playlists.find(x => String(x.id) === String(params[0]) && String(x.owner_id) === String(params[1]));
+        return { rows: p ? [{ id: p.id, name: p.name, share_token: p.share_token, created_at: p.created_at }] : [], rowCount: p ? 1 : 0 };
+      }
+      if (/^SELECT id FROM playlists WHERE id=\$1 AND owner_id=\$2$/i.test(q)) {
+        const p = playlists.find(x => String(x.id) === String(params[0]) && String(x.owner_id) === String(params[1]));
+        return { rows: p ? [{ id: p.id }] : [], rowCount: p ? 1 : 0 };
+      }
+      if (/^INSERT INTO playlist_songs/i.test(q)) {
+        const exists = playlistSongs.some(ps => String(ps.playlist_id) === String(params[0]) && String(ps.song_id) === String(params[1]));
+        if (exists) return { rows: [], rowCount: 0 };
+        playlistSongs.push({ playlist_id: params[0], song_id: params[1], added_at: new Date().toISOString() });
+        return { rows: [{ song_id: params[1] }], rowCount: 1 };
+      }
+      if (/^INSERT INTO playlist_external_songs/i.test(q)) {
+        const exists = playlistExt.some(pe => String(pe.playlist_id) === String(params[0]) && String(pe.track_id) === String(params[1]));
+        if (exists) return { rows: [], rowCount: 0 };
+        playlistExt.push({
+          playlist_id: params[0], track_id: params[1], title: params[2], artist: params[3],
+          album: params[4], mood: params[5], cover_url: params[6], audio_url: params[7],
+          duration: params[8], duration_seconds: params[9], added_at: new Date().toISOString()
+        });
+        return { rows: [{ track_id: params[1] }], rowCount: 1 };
+      }
+      if (/^DELETE FROM playlist_songs WHERE playlist_id=\$1 AND song_id=\$2$/i.test(q)) {
+        const idx = playlistSongs.findIndex(ps => String(ps.playlist_id) === String(params[0]) && String(ps.song_id) === String(params[1]));
+        if (idx >= 0) playlistSongs.splice(idx, 1);
+        return { rows: [], rowCount: idx >= 0 ? 1 : 0 };
+      }
+      if (/^DELETE FROM playlist_external_songs WHERE playlist_id=\$1 AND track_id=\$2$/i.test(q)) {
+        const idx = playlistExt.findIndex(pe => String(pe.playlist_id) === String(params[0]) && String(pe.track_id) === String(params[1]));
+        if (idx >= 0) playlistExt.splice(idx, 1);
+        return { rows: [], rowCount: idx >= 0 ? 1 : 0 };
+      }
+      if (/^DELETE FROM playlists WHERE id=\$1 AND owner_id=\$2 RETURNING id$/i.test(q)) {
+        const idx = playlists.findIndex(p => String(p.id) === String(params[0]) && String(p.owner_id) === String(params[1]));
+        if (idx >= 0) {
+          const [removed] = playlists.splice(idx, 1);
+          for (let i = playlistSongs.length - 1; i >= 0; i--) {
+            if (String(playlistSongs[i].playlist_id) === String(removed.id)) playlistSongs.splice(i, 1);
+          }
+          for (let i = playlistExt.length - 1; i >= 0; i--) {
+            if (String(playlistExt[i].playlist_id) === String(removed.id)) playlistExt.splice(i, 1);
+          }
+          return { rows: [{ id: removed.id }], rowCount: 1 };
+        }
+        return { rows: [], rowCount: 0 };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+    async connect() {
+      return { query: this.query.bind(this), release: () => {} };
+    },
+    async end() {}
+  };
+}
+
+let pool = createMockPool();
+let sessionMiddleware = null;
 app.use(express.json({ limit: '20kb' }));
-app.use(session({
-  store: new PgSession({ pool, tableName: 'user_sessions', createTableIfMissing: true }),
-  secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false,
-  cookie: { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: 7 * 24 * 60 * 60 * 1000 }
-}));
+app.use((req, res, next) => (sessionMiddleware ? sessionMiddleware(req, res, next) : next()));
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: true, legacyHeaders: false });
 const uploadLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
 const emailValid = v => typeof v === 'string' && v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
-const safeUser = u => ({ id: u.id, email: u.email, role: u.role, created_at: u.created_at });
+const safeUser = u => ({ id: u.id, email: u.email, role: u.role, display_name: u.display_name || (u.email ? u.email.split('@')[0] : ''), created_at: u.created_at });
 const requireAdmin = async (req,res,next) => {
   try {
     if (!req.session.userId) return res.status(401).json({ error: 'Login inahitajika.' });
     const result = await pool.query('SELECT id,email,role FROM users WHERE id=$1', [req.session.userId]);
-    if (!result.rowCount || result.rows[0].role !== 'admin' || result.rows[0].email !== process.env.ADMIN_EMAIL.toLowerCase()) return res.status(403).json({ error: 'Huna ruhusa ya admin.' });
+    if (!result.rowCount || result.rows[0].role !== 'admin' || (ADMIN_EMAIL && result.rows[0].email !== ADMIN_EMAIL)) return res.status(403).json({ error: 'Huna ruhusa ya admin.' });
     req.admin = result.rows[0]; next();
   } catch (e) { next(e); }
 };
@@ -51,11 +232,36 @@ const upload = multer({
 });
 
 async function init() {
+  let usePg = false;
+  if (process.env.DATABASE_URL) {
+    const pgPool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: process.env.DATABASE_URL.includes('sslmode=require') ? { rejectUnauthorized: false } : undefined,
+      connectionTimeoutMillis: 3000
+    });
+    try {
+      await pgPool.query('SELECT 1');
+      pool = pgPool;
+      usePg = true;
+    } catch (err) {
+      console.warn('[AI Studio] Database not reachable — using in-memory mock store:', err.message);
+      pgPool.end().catch(() => {});
+    }
+  } else {
+    console.warn('[AI Studio] DATABASE_URL not set — using in-memory mock store');
+  }
+  sessionMiddleware = session({
+    ...(usePg ? { store: new PgSession({ pool, tableName: 'user_sessions', createTableIfMissing: true }) } : {}),
+    secret: SESSION_SECRET, resave: false, saveUninitialized: false,
+    cookie: { httpOnly: true, secure: 'auto', sameSite: 'lax', maxAge: 7 * 24 * 60 * 60 * 1000 }
+  });
   await pool.query(`CREATE TABLE IF NOT EXISTS users (
     id BIGSERIAL PRIMARY KEY, email TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin')), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`);
-  await pool.query('UPDATE users SET role = CASE WHEN lower(email)=$1 THEN \'admin\' ELSE \'user\' END', [process.env.ADMIN_EMAIL.toLowerCase()]);
+  if (ADMIN_EMAIL) {
+    await pool.query('UPDATE users SET role = CASE WHEN lower(email)=$1 THEN \'admin\' ELSE \'user\' END', [ADMIN_EMAIL]);
+  }
   await pool.query(`CREATE TABLE IF NOT EXISTS songs (
     id BIGSERIAL PRIMARY KEY, title VARCHAR(120) NOT NULL, artist VARCHAR(120) NOT NULL,
     caption VARCHAR(300) NOT NULL DEFAULT '', mood VARCHAR(40) NOT NULL DEFAULT 'Afrobeats',
@@ -75,6 +281,21 @@ async function init() {
     added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (playlist_id, song_id)
   )`);
+  await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name TEXT');
+  await pool.query(`CREATE TABLE IF NOT EXISTS playlist_external_songs (
+    playlist_id BIGINT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+    track_id VARCHAR(80) NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    artist VARCHAR(120) NOT NULL,
+    album VARCHAR(120) NOT NULL DEFAULT '',
+    mood VARCHAR(40) NOT NULL DEFAULT 'Afrobeats',
+    cover_url TEXT,
+    audio_url TEXT NOT NULL,
+    duration VARCHAR(16) NOT NULL DEFAULT '',
+    duration_seconds INTEGER,
+    added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (playlist_id, track_id)
+  )`);
   await pool.query("DELETE FROM songs WHERE (title, artist) IN (('Golden Hour','The Sunsets'),('Midnight Drive','Nova & Friends'),('Ocean Eyes','Mira Sol'),('Electric Dreams','Kairo'),('Safari Nights','Juma Wave'),('Soft Landing','Luna Grey'))");
 }
 
@@ -84,26 +305,44 @@ function songDuration(seconds) {
 function playlistSongJson(s) {
   return {
     id: s.id, title: s.title, artist: s.artist, caption: s.caption, mood: s.mood, created_at: s.created_at,
+    album: s.caption || 'Uploaded',
     coverUrl: s.cover_mime ? '/api/songs/' + s.id + '/cover' : null,
     audioUrl: '/api/songs/' + s.id + '/audio',
-    duration: songDuration(s.duration_seconds)
+    duration: songDuration(s.duration_seconds),
+    source: 'uploaded',
+    sourceLabel: 'Uploaded',
+    downloadable: true
+  };
+}
+function playlistExtJson(s) {
+  return {
+    id: s.track_id, title: s.title, artist: s.artist, caption: s.album || 'Full track', album: s.album || 'Full track',
+    mood: s.mood || 'Afrobeats', coverUrl: s.cover_url || null, audioUrl: s.audio_url,
+    duration: s.duration || songDuration(s.duration_seconds),
+    durationSeconds: s.duration_seconds || null,
+    source: 'full', sourceLabel: 'Full track', downloadable: true
   };
 }
 const playlistToken = () => crypto.randomBytes(9).toString('base64url');
 const idOk = value => /^\d{1,12}$/.test(String(value));
 async function playlistSongList(playlistId) {
-  const q = await pool.query(
-    `SELECT s.id,s.title,s.artist,s.caption,s.mood,s.created_at,s.cover_mime,s.duration_seconds
-     FROM playlist_songs ps JOIN songs s ON s.id = ps.song_id
-     WHERE ps.playlist_id = $1 ORDER BY ps.added_at ASC, s.id ASC`, [playlistId]);
-  return q.rows.map(playlistSongJson);
+  const [uploaded, ext] = await Promise.all([
+    pool.query(
+      `SELECT s.id,s.title,s.artist,s.caption,s.mood,s.created_at,s.cover_mime,s.duration_seconds
+       FROM playlist_songs ps JOIN songs s ON s.id = ps.song_id
+       WHERE ps.playlist_id = $1 ORDER BY ps.added_at ASC, s.id ASC`, [playlistId]),
+    pool.query('SELECT track_id,title,artist,album,mood,cover_url,audio_url,duration,duration_seconds,added_at FROM playlist_external_songs WHERE playlist_id=$1 ORDER BY added_at ASC', [playlistId])
+  ]);
+  return [...uploaded.rows.map(playlistSongJson), ...ext.rows.map(playlistExtJson)];
 }
 app.post('/api/register', authLimiter, async (req,res,next) => {
   try {
     const email = String(req.body.email || '').trim().toLowerCase(), password = req.body.password;
+    const rawName = String(req.body.displayName || '').trim().slice(0, 60);
     if (!emailValid(email) || typeof password !== 'string' || password.length < 10 || password.length > 72) return res.status(400).json({ error: 'Weka email sahihi na password yenye herufi angalau 10 (hadi 72).' });
-    const hash = await bcrypt.hash(password, 12), role = email === process.env.ADMIN_EMAIL.toLowerCase() ? 'admin' : 'user';
-    const q = await pool.query('INSERT INTO users(email,password_hash,role) VALUES($1,$2,$3) RETURNING id,email,role,created_at', [email,hash,role]);
+    const displayName = rawName || email.split('@')[0];
+    const hash = await bcrypt.hash(password, 12), role = ADMIN_EMAIL && email === ADMIN_EMAIL ? 'admin' : 'user';
+    const q = await pool.query('INSERT INTO users(email,password_hash,role,display_name) VALUES($1,$2,$3,$4) RETURNING id,email,role,display_name,created_at', [email,hash,role,displayName]);
     req.session.userId = q.rows[0].id; res.status(201).json({ user: safeUser(q.rows[0]) });
   } catch (e) { if (e.code === '23505') return res.status(409).json({ error: 'Email hii tayari imesajiliwa.' }); next(e); }
 });
@@ -116,8 +355,28 @@ app.post('/api/login', authLimiter, async (req,res,next) => {
   } catch (e) { next(e); }
 });
 app.get('/api/me', async (req,res,next) => {
-  try { if (!req.session.userId) return res.json({ user: null }); const q = await pool.query('SELECT id,email,role,created_at FROM users WHERE id=$1', [req.session.userId]); res.json({ user: q.rowCount ? safeUser(q.rows[0]) : null }); }
+  try { if (!req.session.userId) return res.json({ user: null }); const q = await pool.query('SELECT id,email,role,display_name,created_at FROM users WHERE id=$1', [req.session.userId]); res.json({ user: q.rowCount ? safeUser(q.rows[0]) : null }); }
   catch(e) { next(e); }
+});
+app.patch('/api/me', async (req,res,next) => {
+  try {
+    if (!req.session.userId) return res.status(401).json({ error: 'Ingia kwenye akaunti kwanza.' });
+    const displayName = String(req.body?.displayName || '').trim().slice(0, 60);
+    if (!displayName) return res.status(400).json({ error: 'Weka jina lako.' });
+    const q = await pool.query('UPDATE users SET display_name=$1 WHERE id=$2 RETURNING id,email,role,display_name,created_at', [displayName, req.session.userId]);
+    if (!q.rowCount) return res.status(404).json({ error: 'Akaunti haikupatikana.' });
+    res.json({ user: safeUser(q.rows[0]) });
+  } catch (e) { next(e); }
+});
+app.get('/api/profile/stats', async (req,res,next) => {
+  try {
+    if (!req.session.userId) return res.status(401).json({ error: 'Ingia kwenye akaunti kwanza.' });
+    const [pl, up] = await Promise.all([
+      pool.query('SELECT COUNT(*)::int AS count FROM playlists WHERE owner_id = $1', [req.session.userId]),
+      pool.query('SELECT COUNT(*)::int AS count FROM songs WHERE uploader_id = $1', [req.session.userId])
+    ]);
+    res.json({ playlistsCount: pl.rows[0]?.count || 0, uploadsCount: up.rows[0]?.count || 0 });
+  } catch (e) { next(e); }
 });
 app.post('/api/logout', (req,res) => req.session.destroy(() => res.clearCookie('connect.sid').json({ ok: true })));
 app.get('/api/admin/stats', requireAdmin, async (req,res,next) => {
@@ -349,11 +608,193 @@ app.post('/api/ncs/import', uploadLimiter, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Public feature flags so the frontend avoids needless failing requests when optional keys are unset.
+app.get('/api/config', (req, res) => {
+  res.json({
+    youtubeEnabled: Boolean(process.env.YOUTUBE_API_KEY),
+    ncsEnabled: Boolean(process.env.apikey)
+  });
+});
+
+// Full-length live music catalog (no API key required):
+// All tracks play start-to-finish via Audius and stream through our same-origin proxy
+// so seeking, downloading, and browser offline caching all work reliably.
+const catalogCache = new Map();
+const AUDIUS_APP = 'iconic_song';
+const AUDIUS_MOOD_QUERIES = {
+  All: ['diamond platnumz', 'asake', 'wizkid', 'amapiano'],
+  Bongo: ['diamond platnumz', 'barnaba diamond', 'yope diamond', 'harmonize'],
+  Afrobeats: ['asake', 'wizkid ojuelegba', 'burna boy tshwala', 'afrobeats'],
+  Amapiano: ['amapiano', 'tshwala bam', 'asake amapiano'],
+  Chill: ['wizkid lagos vibes', 'chill afro', 'lo-fi'],
+  'Hip-hop': ['hip hop', 'afro hip hop']
+};
+const AUDIUS_MOOD_GENRES = {
+  All: '',
+  Bongo: '',
+  Afrobeats: '',
+  Amapiano: '',
+  Chill: 'Lo-Fi',
+  'Hip-hop': 'Hip-Hop/Rap'
+};
+const BAD_AUDIUS_RE = /\b(type beat|podcast|radio|episode|shit|fuck|nsfw|snippet|snipet)\b/i;
+
+function fmtSeconds(sec) {
+  const s = Math.round(Number(sec) || 0);
+  if (s <= 0) return '';
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+function cleanTitle(raw) {
+  return String(raw || '')
+    .replace(/\(Official.*?\)/ig, '')
+    .replace(/\[Official.*?\]/ig, '')
+    .replace(/\(TrendyBeatz\.com\)/ig, '')
+    .replace(/Naijaloaded\.com_\.ng_/ig, '')
+    .replace(/9jaflaver\.com_/ig, '')
+    .replace(/\[[A-Za-z0-9_-]{11}\]/g, '')
+    .replace(/[_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+}
+function guessMood(text, fallback) {
+  const t = String(text || '').toLowerCase();
+  if (/bongo|tanzania|swahili|platnumz|barnaba|harmonize|yope|jux/.test(t)) return 'Bongo';
+  if (/amapiano|tshwala|kabza|piano/.test(t)) return 'Amapiano';
+  if (/afro|burna|asake|rema|wizkid|davido|ojuelegba|sungba|omo/.test(t)) return 'Afrobeats';
+  if (/hip|rap|trap|drill/.test(t)) return 'Hip-hop';
+  if (/chill|lo-?fi|ambient|r&b|soul/.test(t)) return 'Chill';
+  return fallback && fallback !== 'All' ? fallback : 'Afrobeats';
+}
+function mapAudiusTrack(t, moodLabel) {
+  const art = t.artwork?.['480x480'] || t.artwork?.['1000x1000'] || t.artwork?.['150x150'] || null;
+  const genreText = t.genre || 'Music';
+  const title = cleanTitle(t.title);
+  const artist = String(t.user?.name || 'Artist').trim().slice(0, 120);
+  return {
+    id: 'au-' + t.id,
+    title: title || String(t.title).trim().slice(0, 120),
+    artist,
+    album: genreText,
+    caption: genreText + ' · Full track',
+    mood: moodLabel && moodLabel !== 'All' ? moodLabel : guessMood(genreText + ' ' + title, 'Afrobeats'),
+    coverUrl: art,
+    audioUrl: '/api/audius/' + encodeURIComponent(t.id) + '/stream',
+    durationSeconds: Number(t.duration),
+    duration: fmtSeconds(t.duration),
+    source: 'full',
+    sourceLabel: 'Full track',
+    externalUrl: t.permalink ? 'https://audius.co' + t.permalink : null,
+    downloadable: true
+  };
+}
+async function fetchAudiusTracks(moodLabel, query, limit = 10) {
+  let url;
+  if (query) {
+    url = new URL('https://api.audius.co/v1/tracks/search');
+    url.search = new URLSearchParams({ query, app_name: AUDIUS_APP }).toString();
+  } else {
+    url = new URL('https://api.audius.co/v1/tracks/trending');
+    const genre = AUDIUS_MOOD_GENRES[moodLabel] || '';
+    const params = { app_name: AUDIUS_APP };
+    if (genre) params.genre = genre;
+    url.search = new URLSearchParams(params).toString();
+  }
+  const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(9000) });
+  if (!res.ok) return [];
+  const data = await res.json();
+  return (Array.isArray(data.data) ? data.data : [])
+    .filter(t => t.id && t.title && t.user?.name && Number(t.duration) >= 95 && Number(t.duration) <= 450 && !BAD_AUDIUS_RE.test(t.title))
+    .slice(0, limit)
+    .map(t => mapAudiusTrack(t, moodLabel));
+}
+function dedupeTracks(list) {
+  const seen = new Set();
+  const out = [];
+  for (const t of list) {
+    const key = (t.title + '|' + t.artist).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40);
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(t);
+    }
+  }
+  return out;
+}
+
+// Same-origin full-length audio stream + download proxy (strictly allowlisted to Audius track IDs).
+app.get('/api/audius/:id/stream', async (req, res) => {
+  const id = String(req.params.id || '');
+  if (!/^[A-Za-z0-9_-]{3,24}$/.test(id)) return res.status(400).json({ error: 'Track ID si sahihi.' });
+  const target = 'https://api.audius.co/v1/tracks/' + encodeURIComponent(id) + '/stream?app_name=' + AUDIUS_APP;
+  const headers = { 'User-Agent': 'ICONIC-SONG/1.0' };
+  const isDownload = req.query.download === '1';
+  if (!isDownload && req.headers.range) headers.Range = req.headers.range;
+  try {
+    const upstream = await fetch(target, { redirect: 'follow', headers, signal: AbortSignal.timeout(30000) });
+    if (!upstream.ok || !upstream.body) return res.status(upstream.status === 404 ? 404 : 502).end();
+    const contentType = upstream.headers.get('content-type') || 'audio/mpeg';
+    const contentLength = upstream.headers.get('content-length');
+    const contentRange = upstream.headers.get('content-range');
+    res.status(upstream.status === 206 ? 206 : 200);
+    res.set('Content-Type', contentType);
+    res.set('Accept-Ranges', 'bytes');
+    res.set('Cache-Control', 'public, max-age=86400');
+    if (contentLength) res.set('Content-Length', contentLength);
+    if (contentRange) res.set('Content-Range', contentRange);
+    if (isDownload) {
+      const safeName = String(req.query.name || ('iconic-' + id)).replace(/[^A-Za-z0-9 _.-]/g, '').trim().slice(0, 80) || ('iconic-' + id);
+      res.set('Content-Disposition', 'attachment; filename="' + safeName + '.mp3"');
+    }
+    const stream = Readable.fromWeb(upstream.body);
+    stream.on('error', () => { if (!res.headersSent) res.status(502).end(); else res.end(); });
+    req.on('close', () => { stream.destroy(); });
+    stream.pipe(res);
+  } catch (err) {
+    console.error('Audius proxy error:', err.message);
+    if (!res.headersSent) res.status(502).json({ error: 'Stream haipatikani kwa sasa.' });
+  }
+});
+
+app.get('/api/catalog', async (req, res) => {
+  const rawMood = String(req.query.mood || 'All').trim();
+  const mood = ['All', 'Bongo', 'Afrobeats', 'Amapiano', 'Chill', 'Hip-hop'].includes(rawMood) ? rawMood : 'All';
+  const query = String(req.query.q || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+  const cacheKey = 'full|' + mood + '|' + query.toLowerCase();
+  const hit = catalogCache.get(cacheKey);
+  if (hit && hit.expires > Date.now()) return res.json(hit.value);
+
+  try {
+    let tracks = [];
+    if (query.length >= 2) {
+      tracks = dedupeTracks(await fetchAudiusTracks(mood, query, 20));
+    } else {
+      const queries = AUDIUS_MOOD_QUERIES[mood] || AUDIUS_MOOD_QUERIES.All;
+      const tasks = queries.map(q => fetchAudiusTracks(mood, q, 5));
+      if (['All', 'Chill', 'Hip-hop'].includes(mood)) tasks.push(fetchAudiusTracks(mood, '', 8));
+      const settled = await Promise.allSettled(tasks);
+      const list = [];
+      for (const s of settled) {
+        if (s.status === 'fulfilled') list.push(...s.value);
+      }
+      tracks = dedupeTracks(list).slice(0, 24);
+    }
+    const payload = { tracks, mood, query };
+    if (tracks.length) {
+      if (catalogCache.size > 60) catalogCache.clear();
+      catalogCache.set(cacheKey, { value: payload, expires: Date.now() + 15 * 60 * 1000 });
+    }
+    res.json(payload);
+  } catch (err) {
+    console.error('Catalog lookup error:', err.message);
+    res.json({ tracks: [], mood, query });
+  }
+});
+
 // YouTube Data API v3: public video metadata only. The key remains server-side.
 const youtubeCache = new Map();
 app.get('/api/youtube/search', async (req, res, next) => {
   try {
-    const q = String(req.query.q || '').trim().replace(/\\s+/g, ' ');
+    const q = String(req.query.q || '').trim().replace(/\s+/g, ' ');
     if (q.length < 2 || q.length > 100) return res.status(400).json({ error: 'Weka maneno ya kutafuta (herufi 2 hadi 100).' });
     const key = process.env.YOUTUBE_API_KEY;
     if (!key) return res.status(503).json({ error: 'YouTube haijaunganishwa. Weka YOUTUBE_API_KEY kwenye Render Environment.' });
@@ -395,7 +836,8 @@ app.get('/api/playlists', async (req, res, next) => {
     if (!req.session.userId) return res.status(401).json({ error: 'Ingia kwenye akaunti kwanza.' });
     const q = await pool.query(
       `SELECT p.id, p.name, p.share_token, p.created_at,
-        (SELECT COUNT(*)::int FROM playlist_songs ps WHERE ps.playlist_id = p.id) AS count
+        ((SELECT COUNT(*)::int FROM playlist_songs ps WHERE ps.playlist_id = p.id)
+         + (SELECT COUNT(*)::int FROM playlist_external_songs pe WHERE pe.playlist_id = p.id)) AS count
        FROM playlists p WHERE p.owner_id = $1 ORDER BY p.created_at DESC`, [req.session.userId]);
     res.json({ playlists: q.rows });
   } catch (e) { next(e); }
@@ -438,6 +880,32 @@ app.post('/api/playlists/:id/songs', async (req, res, next) => {
     if (!idOk(req.params.id)) return res.status(400).json({ error: 'Playlist si sahihi.' });
     const owned = await pool.query('SELECT id FROM playlists WHERE id=$1 AND owner_id=$2', [req.params.id, req.session.userId]);
     if (!owned.rowCount) return res.status(404).json({ error: 'Playlist haikupatikana.' });
+
+    const ext = req.body?.track;
+    if (ext && typeof ext === 'object' && ext.id && ext.audioUrl) {
+      const trackId = String(ext.id).slice(0, 80);
+      const audioUrl = String(ext.audioUrl);
+      if (!/^[A-Za-z0-9_-]{3,80}$/.test(trackId) || !/^\/api\/audius\/[A-Za-z0-9_-]{3,24}\/stream$/.test(audioUrl)) {
+        return res.status(400).json({ error: 'Wimbo huu haukubaliwi kwenye playlist.' });
+      }
+      const coverUrl = typeof ext.coverUrl === 'string' && /^https:\/\//.test(ext.coverUrl) ? ext.coverUrl.slice(0, 500) : null;
+      const inserted = await pool.query(
+        'INSERT INTO playlist_external_songs(playlist_id,track_id,title,artist,album,mood,cover_url,audio_url,duration,duration_seconds) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING RETURNING track_id',
+        [
+          req.params.id, trackId,
+          String(ext.title || 'Untitled').slice(0, 120),
+          String(ext.artist || 'Artist').slice(0, 120),
+          String(ext.album || '').slice(0, 120),
+          String(ext.mood || 'Afrobeats').slice(0, 40),
+          coverUrl, audioUrl,
+          String(ext.duration || '').slice(0, 16),
+          Number.isFinite(Number(ext.durationSeconds)) ? Math.round(Number(ext.durationSeconds)) : null
+        ]
+      );
+      if (!inserted.rowCount) return res.status(409).json({ error: 'Wimbo huu tayari upo kwenye playlist.' });
+      return res.status(201).json({ ok: true });
+    }
+
     const songId = String(req.body?.songId || '');
     if (!idOk(songId)) return res.status(400).json({ error: 'Wimbo si sahihi.' });
     const song = await pool.query('SELECT id FROM songs WHERE id=$1', [songId]);
@@ -450,10 +918,15 @@ app.post('/api/playlists/:id/songs', async (req, res, next) => {
 app.delete('/api/playlists/:id/songs/:songId', async (req, res, next) => {
   try {
     if (!req.session.userId) return res.status(401).json({ error: 'Ingia kwenye akaunti kwanza.' });
-    if (!idOk(req.params.id) || !idOk(req.params.songId)) return res.status(400).json({ error: 'Playlist si sahihi.' });
+    const rawSongId = String(req.params.songId || '');
+    if (!idOk(req.params.id) || !/^[A-Za-z0-9_-]{1,80}$/.test(rawSongId)) return res.status(400).json({ error: 'Playlist si sahihi.' });
     const owned = await pool.query('SELECT id FROM playlists WHERE id=$1 AND owner_id=$2', [req.params.id, req.session.userId]);
     if (!owned.rowCount) return res.status(404).json({ error: 'Playlist haikupatikana.' });
-    await pool.query('DELETE FROM playlist_songs WHERE playlist_id=$1 AND song_id=$2', [req.params.id, req.params.songId]);
+    if (idOk(rawSongId)) {
+      await pool.query('DELETE FROM playlist_songs WHERE playlist_id=$1 AND song_id=$2', [req.params.id, rawSongId]);
+    } else {
+      await pool.query('DELETE FROM playlist_external_songs WHERE playlist_id=$1 AND track_id=$2', [req.params.id, rawSongId]);
+    }
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
@@ -473,8 +946,32 @@ app.get('/api/songs/:id/:kind', async (req,res,next) => {
     if(!q.rowCount) return res.sendStatus(404);
     const audio=req.params.kind==='audio', data=audio?q.rows[0].audio_data:q.rows[0].cover_data, mime=audio?q.rows[0].audio_mime:q.rows[0].cover_mime;
     if(!data) return res.sendStatus(404);
-    res.set('Content-Type',mime);res.set('Content-Length',String(data.length));res.set('Cache-Control','public, max-age=3600');
-    if(audio && req.query.download === '1') res.set('Content-Disposition','attachment; filename="iconic-song-'+req.params.id+'.mp3"');
+    const total = data.length;
+    res.set('Content-Type', mime);
+    res.set('Cache-Control', 'public, max-age=3600');
+    if (audio && req.query.download === '1') {
+      res.set('Content-Length', String(total));
+      res.set('Content-Disposition', 'attachment; filename="iconic-song-' + req.params.id + '.mp3"');
+      return res.send(data);
+    }
+    if (audio && req.headers.range) {
+      const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range);
+      if (m) {
+        const start = m[1] ? parseInt(m[1], 10) : 0;
+        const end = m[2] ? Math.min(parseInt(m[2], 10), total - 1) : total - 1;
+        if (Number.isFinite(start) && Number.isFinite(end) && start <= end && start < total) {
+          res.status(206);
+          res.set('Accept-Ranges', 'bytes');
+          res.set('Content-Range', `bytes ${start}-${end}/${total}`);
+          res.set('Content-Length', String(end - start + 1));
+          return res.send(data.subarray(start, end + 1));
+        }
+      }
+      res.status(416).set('Content-Range', `bytes */${total}`).end();
+      return;
+    }
+    res.set('Accept-Ranges', 'bytes');
+    res.set('Content-Length', String(total));
     res.send(data);
   } catch(e){next(e);}
 });
@@ -484,4 +981,5 @@ app.get('/admin', (req,res) => res.sendFile(path.join(webDir, 'admin.html')));
 app.get('/playlist/:token', (req,res) => res.sendFile(path.join(webDir, 'index.html')));
 app.use(express.static(webDir));
 app.use((err,req,res,next) => { console.error(err); if(err instanceof multer.MulterError) return res.status(400).json({error:err.code==='LIMIT_FILE_SIZE'?'File imezidi 25MB.':'Upload haikukubaliwa.'}); if(err.status) return res.status(err.status).json({error:err.message}); res.status(500).json({error:err.message==='Aina ya file hairuhusiwi.'?err.message:'Hitilafu ya server. Jaribu tena.'}); });
-init().then(() => app.listen(process.env.PORT || 3000, () => console.log('ICONIC SONG server ready'))).catch(err => { console.error('Database startup failed:', err); process.exit(1); });
+const PORT = Number(process.env.PORT) || 3000;
+init().then(() => app.listen(PORT, '0.0.0.0', () => console.log('ICONIC SONG server ready on http://0.0.0.0:' + PORT))).catch(err => { console.error('Startup failed:', err); process.exit(1); });
