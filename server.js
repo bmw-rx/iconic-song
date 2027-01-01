@@ -637,7 +637,44 @@ const AUDIUS_MOOD_GENRES = {
   Chill: 'Lo-Fi',
   'Hip-hop': 'Hip-Hop/Rap'
 };
-const BAD_AUDIUS_RE = /\b(type beat|podcast|radio|episode|shit|fuck|nsfw|snippet|snipet)\b/i;
+const BAD_AUDIUS_RE = /\b(type\s+beat|free\s+beat|bongo\s+flava\s+beat|afro\s*beat\s+instrumental|instrumental|inst\.|karaoke|podcast|radio\s+show|episode|shit|fuck|nsfw|snippet|snipet|acapella|a\s*capella|drum\s*kit|loop\s*kit|sample\s*pack|beat\s*pack|beat\s*tape)\b|\b(?:free|new|hot|hard|chill|sad|dark|slow|fast|afro|bongo|amapiano|drill|trap)\s+beats?\b|\bbeat\s*(?:20\d{2}|vol\.?\s*\d+|#\d+|\)|\]|$)/i;
+function isBeatTrack(title, artist, genre, userQuery = '') {
+  const q = String(userQuery || '').toLowerCase();
+  if (/\b(beat|beats|instrumental|karaoke|acapella|type beat)\b/.test(q)) return false;
+  const t = String(title || '');
+  const a = String(artist || '');
+  const g = String(genre || '');
+  if (BAD_AUDIUS_RE.test(t)) return true;
+  if (/^beats?$/i.test(g)) return true;
+  if (/\bbeats?\b/i.test(t) && /\bbeats?\b/i.test(a)) return true;
+  return false;
+}
+function isNoisyYouTubeVideo(title, channel, userQuery = '') {
+  const q = String(userQuery || '').toLowerCase();
+  const hay = (String(title || '') + ' ' + String(channel || '')).toLowerCase();
+  if (!/\b(beat|beats|instrumental|karaoke|type beat)\b/.test(q)) {
+    if (/\b(type\s*beat|free\s*beat|instrumental|karaoke|prod\.?\s*by.*beat|beat\s*20\d{2})\b/i.test(title)) return true;
+  }
+  if (!/\b(shorts|short|clip)\b/.test(q) && /#shorts\b/i.test(title)) return true;
+  if (!/\b(reaction|reacts|interview|gossip|news|podcast|tutorial|lesson|review)\b/.test(q)) {
+    if (/\b(reaction|reacting\s+to|interview|podcast|tutorial|guitar\s+lesson|piano\s+lesson|dance\s+tutorial|how\s+to\s+play|lyrics\s+explained)\b/i.test(hay)) return true;
+  }
+  return false;
+}
+function scoreYouTubeMatch(v, qLower) {
+  const t = String(v.title || '').toLowerCase();
+  const c = String(v.channel || '').toLowerCase();
+  let score = 0;
+  if (c.includes(qLower)) score += 35;
+  if (t.includes(qLower)) score += 25;
+  const tokens = qLower.split(/\s+/).filter(w => w.length >= 2);
+  if (tokens.length && tokens.every(tok => (t + ' ' + c).includes(tok))) score += 20;
+  if (/\bofficial\s*(music\s*)?video\b|\bofficial\s*audio\b|\bvisualizer\b/i.test(t)) score += 18;
+  if (/\blive\b|\bperformance\b|\bstadium\b|\bconcert\b/i.test(t) && !/\blive\b/.test(qLower)) score -= 12;
+  if (/\bmix\b|\bnonstop\b/i.test(t) && !/\bmix\b/.test(qLower)) score -= 10;
+  if (/\bdance\s+video\b|\bchallenge\b/i.test(t) && !/\bdance\b/.test(qLower)) score -= 8;
+  return score;
+}
 
 function fmtSeconds(sec) {
   const s = Math.round(Number(sec) || 0);
@@ -712,7 +749,7 @@ async function fetchAudiusTracksRaw(moodLabel, query, limit = 100, offset = 0) {
   const data = await res.json();
   const raw = Array.isArray(data.data) ? data.data : [];
   const tracks = raw
-    .filter(t => t.id && t.title && t.user?.name && Number(t.duration) >= 45 && Number(t.duration) <= 900 && !BAD_AUDIUS_RE.test(t.title))
+    .filter(t => t.id && t.title && t.user?.name && Number(t.duration) >= 60 && Number(t.duration) <= 660 && !isBeatTrack(t.title, t.user.name, t.genre, query))
     .map(t => mapAudiusTrack(t, moodLabel));
   return { tracks, rawCount: raw.length };
 }
@@ -787,24 +824,43 @@ app.get('/api/catalog', async (req, res) => {
       hasMore = primary.rawCount >= 100;
 
       // For multi-word searches on page 1, also query individual distinctive tokens
-      // and strictly keep only tracks whose title or artist actually contains that word.
+      // but strictly require ALL query words to match title/artist so unrelated songs never sneak in.
       if (offset === 0) {
-        const tokens = query.toLowerCase().split(/\s+/).filter(w => w.length >= 4).slice(0, 2);
+        const tokens = query.toLowerCase().split(/\s+/).filter(w => w.length >= 3).slice(0, 3);
         if (tokens.length >= 2) {
           const extra = await Promise.allSettled(
-            tokens.map(tok => fetchAudiusTracksRaw(mood, tok, 100, 0).then(r => ({ tok, tracks: r.tracks })))
+            tokens.slice(0, 2).map(tok => fetchAudiusTracksRaw(mood, tok, 100, 0).then(r => r.tracks))
           );
           for (const s of extra) {
             if (s.status !== 'fulfilled') continue;
-            const tok = s.value.tok;
-            const filtered = s.value.tracks.filter(t =>
-              (t.title + ' ' + t.artist).toLowerCase().includes(tok)
-            );
+            const filtered = s.value.filter(t => {
+              const hay = (t.title + ' ' + t.artist).toLowerCase();
+              return tokens.every(tok => hay.includes(tok));
+            });
             combined.push(...filtered);
           }
         }
       }
-      tracks = dedupeTracks(combined);
+      const qLower = query.toLowerCase();
+      const allTokens = qLower.split(/\s+/).filter(w => w.length >= 2);
+      // Strictly keep tracks containing ALL searched words so Audius fuzzy matching
+      // never returns unrelated songs (e.g. "Alicia Keys" for "alikiba" or "Wasabi" for "wasafi").
+      const strictFiltered = dedupeTracks(combined).filter(t => {
+        const hay = (t.title + ' ' + t.artist).toLowerCase();
+        if (allTokens.length === 1) {
+          return hay.includes(allTokens[0]);
+        }
+        return allTokens.every(tok => hay.includes(tok));
+      });
+      tracks = strictFiltered.sort((a, b) => {
+        const at = a.title.toLowerCase();
+        const aa = a.artist.toLowerCase();
+        const bt = b.title.toLowerCase();
+        const ba = b.artist.toLowerCase();
+        const aScore = ((at + ' ' + aa).includes(qLower) ? 10 : 0) + (at.includes(qLower) ? 6 : 0) + (aa.includes(qLower) ? 4 : 0);
+        const bScore = ((bt + ' ' + ba).includes(qLower) ? 10 : 0) + (bt.includes(qLower) ? 6 : 0) + (ba.includes(qLower) ? 4 : 0);
+        return bScore - aScore;
+      });
     } else {
       const queries = AUDIUS_MOOD_QUERIES[mood] || AUDIUS_MOOD_QUERIES.All;
       const tasks = queries.map(q => fetchAudiusTracks(mood, q, 20, offset));
@@ -833,17 +889,34 @@ app.get('/api/catalog', async (req, res) => {
 
 // YouTube Data API v3: public video metadata only. The key remains server-side.
 const youtubeCache = new Map();
+function decodeHtmlEntities(str) {
+  return String(str || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>');
+}
 app.get('/api/youtube/search', async (req, res, next) => {
   try {
     const q = String(req.query.q || '').trim().replace(/\s+/g, ' ');
     if (q.length < 2 || q.length > 100) return res.status(400).json({ error: 'Weka maneno ya kutafuta (herufi 2 hadi 100).' });
     const key = process.env.YOUTUBE_API_KEY;
     if (!key) return res.status(503).json({ error: 'YouTube haijaunganishwa. Weka YOUTUBE_API_KEY kwenye Render Environment.' });
-    const cacheKey = q.toLowerCase();
+    const cacheKey = 'm2|' + q.toLowerCase();
     const cached = youtubeCache.get(cacheKey);
     if (cached && cached.expires > Date.now()) return res.json(cached.value);
     const url = new URL('https://www.googleapis.com/youtube/v3/search');
-    url.search = new URLSearchParams({ part: 'snippet', type: 'video', maxResults: '18', safeSearch: 'moderate', q, key }).toString();
+    url.search = new URLSearchParams({
+      part: 'snippet',
+      type: 'video',
+      videoCategoryId: '10',
+      videoEmbeddable: 'true',
+      maxResults: '25',
+      safeSearch: 'moderate',
+      q,
+      key
+    }).toString();
     const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -851,13 +924,17 @@ app.get('/api/youtube/search', async (req, res, next) => {
       const status = response.status === 403 ? 502 : response.status;
       return res.status(status).json({ error: response.status === 403 ? 'YouTube API imekataa ombi. Hakikisha YouTube Data API v3 imewashwa na key ina ruhusa.' : 'Utafutaji wa YouTube haujafanikiwa.' });
     }
-    const videos = (Array.isArray(body.items) ? body.items : []).map(item => ({
+    const qLower = q.toLowerCase();
+    const rawVideos = (Array.isArray(body.items) ? body.items : []).map(item => ({
       videoId: item.id?.videoId || '',
-      title: String(item.snippet?.title || ''),
-      channel: String(item.snippet?.channelTitle || ''),
+      title: decodeHtmlEntities(item.snippet?.title || ''),
+      channel: decodeHtmlEntities(item.snippet?.channelTitle || ''),
       publishedAt: item.snippet?.publishedAt || null,
       thumbnail: item.snippet?.thumbnails?.high?.url || item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || ''
     })).filter(item => item.videoId && item.title);
+    const filteredVideos = rawVideos.filter(v => !isNoisyYouTubeVideo(v.title, v.channel, q));
+    const videos = (filteredVideos.length >= 3 ? filteredVideos : rawVideos)
+      .sort((a, b) => scoreYouTubeMatch(b, qLower) - scoreYouTubeMatch(a, qLower));
     const payload = { videos, total: videos.length };
     if (youtubeCache.size > 100) youtubeCache.clear();
     youtubeCache.set(cacheKey, { value: payload, expires: Date.now() + 5 * 60 * 1000 });

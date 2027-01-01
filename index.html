@@ -302,12 +302,33 @@ a{color:inherit}
 .yt-form{display:flex;gap:10px;margin-bottom:16px}
 .yt-form input{flex:1;min-width:0;height:42px;padding:0 14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);color:var(--text);font-size:14px}
 .yt-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.yt-card{display:block;border-radius:var(--radius-md);overflow:hidden;text-decoration:none;background:var(--surface);border:1px solid var(--border)}
-.yt-card img{width:100%;aspect-ratio:16/9;object-fit:cover;background:#141824}
-.yt-card-body{padding:12px}
-.yt-card-body b{display:block;font-size:13px;line-height:1.4}
-.yt-card-body small{display:block;color:var(--text-muted);font-size:12px;margin-top:4px}
+.yt-card{display:flex;flex-direction:column;border-radius:var(--radius-md);overflow:hidden;text-decoration:none;background:var(--surface);border:1px solid var(--border);transition:border-color .16s var(--ease),transform .16s var(--ease);text-align:left}
+.yt-card:hover{border-color:rgba(94,242,200,0.45);transform:translateY(-2px)}
+.yt-thumb{position:relative;aspect-ratio:16/9;background:#141824;overflow:hidden;width:100%}
+.yt-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.yt-play-badge{
+  position:absolute;inset:auto 10px 10px auto;width:40px;height:40px;border-radius:50%;
+  background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;
+  box-shadow:0 8px 20px rgba(0,0,0,0.45);
+}
+.yt-card-body{padding:12px;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex:1}
+.yt-card-copy{min-width:0;flex:1}
+.yt-card-copy b{display:block;font-size:13px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.yt-card-copy small{display:block;color:var(--text-muted);font-size:12px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.yt-frame-wrap{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:var(--radius-md);overflow:hidden;margin-top:8px}
+.yt-frame-wrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .quiet-note{font-size:13px;color:var(--text-subtle);margin:6px 0 0}
+#browseView.is-searching{display:flex;flex-direction:column}
+#browseView.is-searching #heroSection,
+#browseView.is-searching #featuredSection,
+#browseView.is-searching #playlistsSection,
+#browseView.is-searching #youtubeForm{display:none!important}
+#browseView.is-searching #filterBar{order:1;margin-top:4px}
+#browseView.is-searching #youtubeSection{order:2;margin-top:14px}
+#browseView.is-searching #tracksSection{order:3;margin-top:28px}
+#browseView.is-searching .section-head h2{color:var(--text)}
+.yt-modal-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;flex-wrap:wrap}
+.yt-modal-nav-group{display:flex;align-items:center;gap:8px}
 
 /* Player Dock */
 .player{
@@ -878,8 +899,8 @@ button.pstat:hover{border-color:rgba(94,242,200,0.4);background:var(--surface)}
 
       <section class="section" id="youtubeSection" hidden>
         <div class="section-head">
-          <h2>Discover on YouTube</h2>
-          <span class="section-meta">Official music videos</span>
+          <h2 id="youtubeHeading">Discover on YouTube</h2>
+          <span class="section-meta" id="youtubeSubMeta">Official songs · Plays inside app</span>
         </div>
         <form class="yt-form" id="youtubeForm">
           <input id="youtubeQuery" type="search" maxlength="100" value="Tanzania official music video" placeholder="Search YouTube video or artist...">
@@ -1298,6 +1319,30 @@ button.pstat:hover{border-color:rgba(94,242,200,0.4);background:var(--surface)}
   </form>
 </div>
 
+<!-- In-app Official YouTube Music Player Modal -->
+<div class="modal-layer" id="ytPlayerModal" role="dialog" aria-modal="true" aria-labelledby="ytModalTitle" hidden>
+  <div class="modal-panel" style="width:min(760px,100%)">
+    <div class="modal-head">
+      <h2 id="ytModalTitle" style="font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Playing music</h2>
+      <button class="icon-btn" type="button" id="ytModalClose" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="quiet-note" id="ytModalChannel" style="margin:0 0 6px"></div>
+    <div class="yt-frame-wrap" id="ytFrameWrap"></div>
+    <div class="yt-modal-nav">
+      <div class="yt-modal-nav-group">
+        <button class="btn btn-secondary" type="button" id="ytPrevBtn" style="height:38px;padding:0 14px">Prev</button>
+        <button class="btn btn-secondary" type="button" id="ytNextBtn" style="height:38px;padding:0 14px">Next</button>
+      </div>
+      <div class="yt-modal-nav-group">
+        <button class="btn btn-secondary" type="button" id="ytModalShareBtn" style="height:38px;padding:0 14px">Share song</button>
+        <button class="btn btn-primary" type="button" id="ytModalDoneBtn" style="height:38px;padding:0 18px">Done</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- NCS Catalog Modal -->
 <div class="modal-layer" id="ncsModal" role="dialog" aria-modal="true" aria-labelledby="ncsTitle" hidden>
   <div class="modal-panel">
@@ -1584,11 +1629,17 @@ button.pstat:hover{border-color:rgba(94,242,200,0.4);background:var(--surface)}
   }
   function closeModal(id) {
     const el = document.getElementById(id);
-    if (el) el.hidden = true;
+    if (!el) return;
+    el.hidden = true;
+    if (id === 'ytPlayerModal') {
+      const wrap = document.getElementById('ytFrameWrap');
+      if (wrap) wrap.innerHTML = '';
+      if (typeof activeYtVideo !== 'undefined') activeYtVideo = null;
+    }
   }
   document.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => closeModal(btn.dataset.close)));
   document.querySelectorAll('.modal-layer').forEach(layer => {
-    layer.addEventListener('click', e => { if (e.target === layer) layer.hidden = true; });
+    layer.addEventListener('click', e => { if (e.target === layer) closeModal(layer.id); });
   });
 
   // Connectivity status
@@ -2095,7 +2146,7 @@ button.pstat:hover{border-color:rgba(94,242,200,0.4);background:var(--surface)}
     if (e.key === 'Escape') {
       const anyModal = [...document.querySelectorAll('.modal-layer')].some(m => !m.hidden);
       if (!$('#queueDrawer').hidden) { closeQueue(); return; }
-      if (anyModal) { document.querySelectorAll('.modal-layer').forEach(m => { m.hidden = true; }); return; }
+      if (anyModal) { document.querySelectorAll('.modal-layer').forEach(m => { if (!m.hidden) closeModal(m.id); }); return; }
       if (!$('#nowPlayingSheet').hidden) { closeNowPlaying(); return; }
       return;
     }
@@ -2184,16 +2235,25 @@ button.pstat:hover{border-color:rgba(94,242,200,0.4);background:var(--surface)}
     const trackList = $('#trackList');
     const emptyState = $('#emptyState');
 
+    const isSearching = searchTerm.length >= 2 && !['favorites', 'library', 'offline'].includes(activeNav) && !['Uploaded', 'Offline'].includes(activeMood);
+    const browseEl = $('#browseView');
+    if (browseEl) browseEl.classList.toggle('is-searching', isSearching);
+    const ytEnabled = Boolean(window.__doYouTubeSearch);
+    const ytHasResults = typeof activeYtCount === 'number' && activeYtCount > 0;
+    $('#youtubeHeading').textContent = isSearching ? `Songs for "${searchTerm}"` : 'Discover on YouTube';
+
     $('#tracksHeading').textContent = activeNav === 'offline' || activeMood === 'Offline' ? 'Saved offline (plays without internet)'
       : activeNav === 'favorites' ? 'Your favorites'
       : activeNav === 'library' || activeMood === 'Uploaded' ? 'Uploaded songs'
-      : searchTerm ? `Results for "${searchTerm}"`
+      : isSearching ? `Downloadable & offline tracks`
       : 'Full-length tracks';
 
     $('#tracksCount').textContent = tracks.length ? `${tracks.length} full tracks` : '';
-    $('#catalogStatus').textContent = tracks.length ? `${tracks.length} ready · ${offlineTracks.length} saved offline` : '';
+    $('#catalogStatus').textContent = isSearching
+      ? (tracks.length ? `${tracks.length} downloadable` : 'Showing official songs')
+      : (tracks.length ? `${tracks.length} ready · ${offlineTracks.length} saved offline` : '');
 
-    const showCards = !['favorites', 'offline'].includes(activeNav) && activeMood !== 'Offline' && tracks.length > 0;
+    const showCards = !isSearching && !['favorites', 'offline'].includes(activeNav) && activeMood !== 'Offline' && tracks.length > 0;
     featuredSection.hidden = !showCards;
     if (showCards) {
       const topCards = tracks.slice(0, 4);
@@ -2221,17 +2281,25 @@ button.pstat:hover{border-color:rgba(94,242,200,0.4);background:var(--surface)}
       cardsGrid.querySelectorAll('[data-card-share]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); shareTrack(topCards.find(x => String(x.id) === b.dataset.cardShare)); }));
     }
 
+    const tracksSec = $('#tracksSection');
     if (!tracks.length) {
       trackList.innerHTML = '';
-      emptyState.hidden = false;
-      $('#emptyMsg').textContent = activeNav === 'offline' || activeMood === 'Offline'
-        ? 'No songs saved offline yet. Tap the cloud icon on any song to save it to your cache for offline listening.'
-        : activeNav === 'favorites'
-        ? 'No liked tracks yet. Tap the heart on any song to save it here.'
-        : activeNav === 'library' || activeMood === 'Uploaded'
-        ? 'No uploaded songs yet. Click Add song to upload your own MP3 or M4A.'
-        : navigator.onLine ? 'No tracks matched this search. Try another artist or mood.' : 'You are offline. Open Saved Offline to play cached songs.';
+      if (isSearching && ytEnabled && (ytHasResults || ytLoading)) {
+        tracksSec.hidden = true;
+        emptyState.hidden = true;
+      } else {
+        tracksSec.hidden = false;
+        emptyState.hidden = false;
+        $('#emptyMsg').textContent = activeNav === 'offline' || activeMood === 'Offline'
+          ? 'No songs saved offline yet. Tap the cloud icon on any song to save it to your cache for offline listening.'
+          : activeNav === 'favorites'
+          ? 'No liked tracks yet. Tap the heart on any song to save it here.'
+          : activeNav === 'library' || activeMood === 'Uploaded'
+          ? 'No uploaded songs yet. Click Add song to upload your own MP3 or M4A.'
+          : navigator.onLine ? 'No tracks matched this search. Try another artist or song title.' : 'You are offline. Open Saved Offline to play cached songs.';
+      }
     } else {
+      tracksSec.hidden = false;
       emptyState.hidden = true;
       renderTrackRows(trackList, tracks);
     }
@@ -2322,14 +2390,49 @@ button.pstat:hover{border-color:rgba(94,242,200,0.4);background:var(--surface)}
 
   const searchInput = $('#searchInput');
   const searchClear = $('#searchClear');
+  function runUnifiedSearch(raw) {
+    searchTerm = String(raw || '').trim();
+    searchClear.hidden = !searchTerm;
+    if (['favorites', 'library', 'offline'].includes(activeNav) || ['Uploaded', 'Offline'].includes(activeMood)) { renderView(); return; }
+    if (searchTerm.length >= 2) {
+      ytLoading = true;
+      renderView();
+      loadCatalog(activeMood, searchTerm);
+      if (window.__doYouTubeSearch) {
+        $('#youtubeQuery').value = searchTerm;
+        window.__doYouTubeSearch(searchTerm);
+      }
+    } else if (!searchTerm) {
+      ytLoading = false;
+      renderView();
+      loadCatalog(activeMood, '');
+      if (window.__doYouTubeSearch) {
+        $('#youtubeQuery').value = 'Tanzania official music video';
+        window.__doYouTubeSearch('Tanzania official music video');
+      }
+    } else {
+      renderView();
+    }
+  }
   searchInput.addEventListener('input', () => {
     searchTerm = searchInput.value.trim();
     searchClear.hidden = !searchTerm;
     clearTimeout(searchTimer);
     if (['favorites', 'library', 'offline'].includes(activeNav) || ['Uploaded', 'Offline'].includes(activeMood)) { renderView(); return; }
-    searchTimer = setTimeout(() => loadCatalog(activeMood, searchTerm), 360);
+    searchTimer = setTimeout(() => runUnifiedSearch(searchInput.value), 320);
   });
-  searchClear.addEventListener('click', () => { searchTerm = ''; searchInput.value = ''; searchClear.hidden = true; loadCatalog(activeMood, ''); });
+  searchInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      clearTimeout(searchTimer);
+      runUnifiedSearch(searchInput.value);
+    }
+  });
+  searchClear.addEventListener('click', () => {
+    clearTimeout(searchTimer);
+    searchInput.value = '';
+    runUnifiedSearch('');
+  });
 
   // Auth & Profile
   function setAuthMode(mode) {
@@ -2851,7 +2954,53 @@ button.pstat:hover{border-color:rgba(94,242,200,0.4);background:var(--surface)}
     }
   }
 
-  // Optional YouTube discovery
+  // Optional Official YouTube Music discovery + in-app embed player
+  let activeYtVideo = null;
+  let activeYtList = [];
+  let activeYtIndex = -1;
+  let activeYtCount = 0;
+  let ytLoading = false;
+  function updateYtNavButtons() {
+    const hasList = activeYtList.length > 1 && activeYtIndex >= 0;
+    $('#ytPrevBtn').disabled = !hasList;
+    $('#ytNextBtn').disabled = !hasList;
+  }
+  function openYouTubePlayer(video, list = null, index = -1) {
+    if (!video || !/^[A-Za-z0-9_-]{11}$/.test(String(video.videoId || ''))) return;
+    activeYtVideo = video;
+    if (Array.isArray(list) && list.length) {
+      activeYtList = list;
+      activeYtIndex = index >= 0 ? index : list.findIndex(v => v.videoId === video.videoId);
+    }
+    if (isPlaying) { audio.pause(); isPlaying = false; updatePlayerUI(); }
+    closeNowPlaying();
+    $('#ytModalTitle').textContent = video.title || 'Music video';
+    $('#ytModalChannel').textContent = video.channel || 'Official YouTube Music';
+    $('#ytFrameWrap').innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(video.videoId)}?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="${esc(video.title || 'Music video')}"></iframe>`;
+    updateYtNavButtons();
+    openModal('ytPlayerModal');
+  }
+  function stepYouTubePlayer(delta) {
+    if (!activeYtList.length) return;
+    const next = (activeYtIndex + delta + activeYtList.length) % activeYtList.length;
+    openYouTubePlayer(activeYtList[next], activeYtList, next);
+  }
+  function closeYouTubePlayer() {
+    $('#ytFrameWrap').innerHTML = '';
+    closeModal('ytPlayerModal');
+    activeYtVideo = null;
+  }
+  $('#ytPrevBtn').addEventListener('click', () => stepYouTubePlayer(-1));
+  $('#ytNextBtn').addEventListener('click', () => stepYouTubePlayer(1));
+  $('#ytModalClose').addEventListener('click', closeYouTubePlayer);
+  $('#ytModalDoneBtn').addEventListener('click', closeYouTubePlayer);
+  $('#ytPlayerModal').addEventListener('click', e => { if (e.target.id === 'ytPlayerModal') closeYouTubePlayer(); });
+  $('#ytModalShareBtn').addEventListener('click', () => {
+    if (!activeYtVideo) return;
+    const params = new URLSearchParams({ yt: activeYtVideo.videoId, q: activeYtVideo.title || '' });
+    shareLink(location.origin + '/?' + params.toString(), `${activeYtVideo.title} — ICONIC SONG`);
+  });
+
   async function initOptionalFeatures() {
     if (!navigator.onLine) return;
     try {
@@ -2860,28 +3009,75 @@ button.pstat:hover{border-color:rgba(94,242,200,0.4);background:var(--surface)}
       const cfg = await r.json();
       if (cfg.youtubeEnabled) {
         $('#youtubeSection').hidden = false;
+        let ytReqId = 0;
         const doYt = async q => {
-          $('#youtubeStatus').textContent = 'Searching videos...';
+          const clean = String(q || '').trim();
+          if (clean.length < 2) return;
+          const myReq = ++ytReqId;
+          ytLoading = true;
+          $('#youtubeStatus').textContent = `Searching songs for "${clean}"...`;
           $('#youtubeGrid').innerHTML = '';
           $('#youtubeBtn').disabled = true;
           try {
-            const yr = await fetch('/api/youtube/search?q=' + encodeURIComponent(q));
+            const yr = await fetch('/api/youtube/search?q=' + encodeURIComponent(clean));
             const yd = await yr.json();
+            if (myReq !== ytReqId) return;
             if (!yr.ok) throw new Error(yd.error || 'Search failed.');
-            $('#youtubeStatus').textContent = `${(yd.videos || []).length} videos found`;
-            $('#youtubeGrid').innerHTML = (yd.videos || []).map(v => `<a class="yt-card" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.videoId)}" target="_blank" rel="noopener noreferrer">
-              <img src="${esc(v.thumbnail)}" alt="${esc(v.title)}" loading="lazy" referrerpolicy="no-referrer">
-              <div class="yt-card-body"><b>${esc(v.title)}</b><small>${esc(v.channel)}</small></div>
-            </a>`).join('');
-          } catch (err) { $('#youtubeStatus').textContent = err.message; }
-          finally { $('#youtubeBtn').disabled = false; }
+            const videos = Array.isArray(yd.videos) ? yd.videos : [];
+            activeYtList = videos;
+            activeYtCount = videos.length;
+            $('#youtubeStatus').textContent = videos.length
+              ? `${videos.length} official songs for "${clean}"`
+              : `No official songs matched "${clean}".`;
+            $('#youtubeGrid').innerHTML = videos.map((v, i) => `<article class="yt-card">
+              <button class="yt-thumb" type="button" data-yt-play="${i}" aria-label="Play ${esc(v.title)}">
+                <img src="${esc(v.thumbnail)}" alt="${esc(v.title)}" loading="lazy" referrerpolicy="no-referrer">
+                <span class="yt-play-badge" aria-hidden="true">${PLAY_SVG}</span>
+              </button>
+              <div class="yt-card-body">
+                <button class="yt-card-copy" type="button" data-yt-play="${i}" style="text-align:left">
+                  <b>${esc(v.title)}</b>
+                  <small>${esc(v.channel)}</small>
+                </button>
+                <button class="icon-btn" type="button" data-yt-share="${i}" title="Share song" aria-label="Share song">${SHARE_SVG}</button>
+              </div>
+            </article>`).join('');
+            $('#youtubeGrid').querySelectorAll('[data-yt-play]').forEach(el => el.addEventListener('click', () => {
+              const idx = Number(el.dataset.ytPlay);
+              openYouTubePlayer(videos[idx], videos, idx);
+            }));
+            $('#youtubeGrid').querySelectorAll('[data-yt-share]').forEach(el => el.addEventListener('click', e => {
+              e.stopPropagation();
+              const v = videos[Number(el.dataset.ytShare)];
+              const params = new URLSearchParams({ yt: v.videoId, q: v.title || '' });
+              shareLink(location.origin + '/?' + params.toString(), `${v.title} — ICONIC SONG`);
+            }));
+          } catch (err) {
+            if (myReq !== ytReqId) return;
+            activeYtCount = 0;
+            $('#youtubeStatus').textContent = err.message;
+          } finally {
+            if (myReq === ytReqId) {
+              ytLoading = false;
+              $('#youtubeBtn').disabled = false;
+              renderView();
+            }
+          }
         };
+        window.__doYouTubeSearch = doYt;
         $('#youtubeForm').addEventListener('submit', e => {
           e.preventDefault();
           const q = $('#youtubeQuery').value.trim();
           if (q.length >= 2) doYt(q);
         });
-        doYt($('#youtubeQuery').value);
+        const sp = new URLSearchParams(location.search);
+        const startYtQ = sp.get('q') || $('#youtubeQuery').value;
+        $('#youtubeQuery').value = startYtQ;
+        doYt(startYtQ);
+        const wantedYt = sp.get('yt');
+        if (wantedYt && /^[A-Za-z0-9_-]{11}$/.test(wantedYt)) {
+          openYouTubePlayer({ videoId: wantedYt, title: sp.get('q') || 'ICONIC SONG', channel: 'Official YouTube Music' });
+        }
       }
     } catch {}
   }
