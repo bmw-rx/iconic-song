@@ -39,15 +39,7 @@ export default defineConfig({
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/admin/],
         runtimeCaching: [
-          {
-            urlPattern: ({ url }) => url.pathname.startsWith('/demo/'),
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'iconic-demo-media',
-              expiration: { maxEntries: 24, maxAgeSeconds: 60 * 60 * 24 * 30 },
-              cacheableResponse: { statuses: [0, 200] }
-            }
-          }
+
         ]
       }
     })
