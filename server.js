@@ -6,6 +6,7 @@ const bcrypt = require('bcryptjs');
 const rateLimit = require('express-rate-limit');
 const multer = require('multer');
 const path = require('path');
+const { Readable } = require('stream');
 
 const app = express();
 const required = ['DATABASE_URL', 'SESSION_SECRET', 'ADMIN_EMAIL'];
@@ -160,6 +161,187 @@ app.get('/api/toptu/metadata', uploadLimiter, async (req,res) => {
   }
 });
 
+// Velixs NCS (NoCopyrightSounds royalty-free catalog). The API key stays on the server.
+const NCS_API = 'https://api.velixs.com/v1/ncs';
+const ncsCache = new Map();
+const ncsHostAllowed = host => host === 'api.velixs.com' || host === 'ncs.io' || host.endsWith('.ncs.io');
+const httpError = (status, message) => Object.assign(new Error(message), { status });
+
+function ncsCacheGet(key) {
+  const hit = ncsCache.get(key);
+  if (!hit) return null;
+  if (hit.expires < Date.now()) { ncsCache.delete(key); return null; }
+  return hit.value;
+}
+function ncsCacheSet(key, value, ttlMs) {
+  if (ncsCache.size > 200) ncsCache.clear();
+  ncsCache.set(key, { value, expires: Date.now() + ttlMs });
+}
+async function ncsRequest(params) {
+  const key = process.env.apikey;
+  if (!key) throw httpError(503, 'NCS API key (apikey) haijawekwa kwenye server.');
+  const url = new URL(NCS_API);
+  url.searchParams.set('apikey', key);
+  for (const [name, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') url.searchParams.set(name, value);
+  }
+  let response, body = null;
+  try {
+    response = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+    body = await response.json();
+  } catch { response = null; }
+  if (!response || !response.ok || !body || body.success !== true) {
+    throw httpError(502, (body && typeof body.message === 'string' && body.message) || 'Velixs API haipatikani kwa sasa. Jaribu tena baadaye.');
+  }
+  return body;
+}
+async function ncsFilters() {
+  const cached = ncsCacheGet('filters');
+  if (cached) return cached;
+  const body = await ncsRequest({ action: 'filters' });
+  const toList = items => (Array.isArray(items) ? items : [])
+    .map(item => ({ id: String(item?.id ?? ''), name: String(item?.name ?? '') }))
+    .filter(item => item.id && item.name);
+  const filters = { genres: toList(body.data?.genres), moods: toList(body.data?.moods) };
+  if (filters.genres.length) ncsCacheSet('filters', filters, 10 * 60 * 1000);
+  return filters;
+}
+function ncsText(...values) {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (value && typeof value === 'object' && typeof value.name === 'string' && value.name.trim()) return value.name.trim();
+  }
+  return '';
+}
+function ncsNormalizeTrack(track) {
+  if (!track || typeof track !== 'object') return null;
+  const tid = ncsText(track.tid, track.track_id, track.trackId, track.id, track.uuid);
+  const title = ncsText(track.title, track.name, track.song);
+  if (!tid || !title) return null;
+  return {
+    tid, title,
+    artist: ncsText(track.artist, track.channel, track.creator, track.author, track.uploader),
+    genre: ncsText(track.genre, track.genre_name),
+    mood: ncsText(track.mood, track.mood_name),
+    version: ncsText(track.version),
+    image: ncsText(track.image_url, track.image, track.thumbnail, track.thumb, track.cover, track.cover_url),
+    attribution: ncsText(track.attribution_text, track.attribution)
+  };
+}
+async function ncsTrackInfo(tid) {
+  const body = await ncsRequest({ tid });
+  const info = body.data || {};
+  return {
+    tid: String(info.tid || tid),
+    title: ncsText(info.title),
+    artist: ncsText(info.artist),
+    genre: ncsText(info.genre),
+    version: ncsText(info.version),
+    downloadUrl: ncsText(info.download_url),
+    imageUrl: ncsText(info.image_url),
+    attribution: ncsText(info.attribution_text)
+  };
+}
+async function ncsDownload(rawUrl, maxBytes) {
+  let url;
+  try { url = new URL(rawUrl); } catch { throw httpError(422, 'Link ya kupakua si sahihi.'); }
+  if (url.protocol !== 'https:' || !ncsHostAllowed(url.hostname)) throw httpError(422, 'Link ya kupakua haikubaliwi.');
+  let response;
+  try {
+    response = await fetch(url, { redirect: 'follow', headers: { 'User-Agent': 'ICONIC-SONG/1.0' }, signal: AbortSignal.timeout(40000) });
+  } catch { throw httpError(502, 'Upakuaji umeshindikana. Jaribu tena.'); }
+  const finalUrl = new URL(response.url || url.href);
+  if (!response.ok || !response.body) throw httpError(502, 'Upakuaji umeshindikana (HTTP ' + response.status + ').');
+  if (finalUrl.protocol !== 'https:' || !ncsHostAllowed(finalUrl.hostname)) throw httpError(422, 'Link ya kupakua haikubaliwi.');
+  if (Number(response.headers.get('content-length') || 0) > maxBytes) throw httpError(422, 'Faili limezidi ukubwa unaoruhusiwa.');
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of Readable.fromWeb(response.body)) {
+    size += chunk.length;
+    if (size > maxBytes) throw httpError(422, 'Faili limezidi ukubwa unaoruhusiwa.');
+    chunks.push(chunk);
+  }
+  return { buffer: Buffer.concat(chunks, size), contentType: (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() };
+}
+function ncsAudioMime(buffer, fallback) {
+  if (buffer.length >= 12) {
+    if (buffer[0] === 0x49 && buffer[1] === 0x44 && buffer[2] === 0x33) return 'audio/mpeg';
+    if (buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0) return 'audio/mpeg';
+    if (buffer.toString('ascii', 4, 8) === 'ftyp') return 'audio/mp4';
+    const signature = buffer.toString('ascii', 0, 4);
+    if (signature === 'OggS') return 'audio/ogg';
+    if (signature === 'RIFF') return 'audio/wav';
+    if (signature === 'fLaC') return 'audio/flac';
+  }
+  return /^audio\//.test(fallback) ? fallback : null;
+}
+function ncsImageMime(buffer, fallback) {
+  if (buffer.length >= 12) {
+    if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'image/jpeg';
+    if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return 'image/png';
+    if (buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  }
+  return /^image\/(jpeg|png|webp)/.test(fallback) ? fallback : null;
+}
+function ncsMood(genre) {
+  const name = String(genre || '').toLowerCase();
+  if (/lofi|chill|ambient|rnb|r&b|pop|jazz|indie/.test(name)) return 'Chill';
+  if (/trap|phonk|hip|jersey|drill/.test(name)) return 'Hip-hop';
+  return 'Other';
+}
+
+app.get('/api/ncs/filters', async (req, res, next) => {
+  try { res.json(await ncsFilters()); } catch (e) { next(e); }
+});
+app.get('/api/ncs/search', async (req, res, next) => {
+  try {
+    const query = String(req.query.q || '').trim().replace(/\s+/g, ' ');
+    if (query.length < 2 || query.length > 80) return res.status(400).json({ error: 'Weka neno la kutafuta (herufi 2 hadi 80).' });
+    const genre = String(req.query.genre || ''), mood = String(req.query.mood || '');
+    const filters = await ncsFilters();
+    if (genre && !filters.genres.some(g => g.id === genre)) return res.status(400).json({ error: 'Genre uliyochagua si sahihi.' });
+    if (mood && !filters.moods.some(m => m.id === mood)) return res.status(400).json({ error: 'Mood uliyochagua si sahihi.' });
+    const cacheKey = 'search:' + query.toLowerCase() + '|' + genre + '|' + mood;
+    const cached = ncsCacheGet(cacheKey);
+    if (cached) return res.json(cached);
+    const body = await ncsRequest({ query, genre, mood });
+    const raw = Array.isArray(body.data) ? body.data : Array.isArray(body.data?.tracks) ? body.data.tracks : [];
+    const tracks = raw.map(ncsNormalizeTrack).filter(Boolean);
+    const payload = { tracks, total: tracks.length, query };
+    if (tracks.length) ncsCacheSet(cacheKey, payload, 2 * 60 * 1000);
+    res.json(payload);
+  } catch (e) { next(e); }
+});
+app.post('/api/ncs/import', uploadLimiter, async (req, res, next) => {
+  try {
+    if (!req.session.userId) return res.status(401).json({ error: 'Ingia kwenye akaunti kwanza.' });
+    const tid = String(req.body?.tid || '');
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(tid)) return res.status(400).json({ error: 'Track ID si sahihi.' });
+    const info = await ncsTrackInfo(tid);
+    if (!info.title || !info.downloadUrl) return res.status(422).json({ error: 'NCS haitoi taarifa za wimbo huu kwa sasa.' });
+    const duplicate = await pool.query('SELECT id FROM songs WHERE lower(title)=lower($1) AND lower(artist)=lower($2) LIMIT 1', [info.title, info.artist]);
+    if (duplicate.rowCount) return res.status(409).json({ error: 'Wimbo huu tayari upo kwenye library.' });
+    const audio = await ncsDownload(info.downloadUrl, 25 * 1024 * 1024);
+    const audioMime = ncsAudioMime(audio.buffer, audio.contentType);
+    if (!audioMime) return res.status(422).json({ error: 'Faili linalotoka kwenye NCS si la muziki.' });
+    let cover = null, coverMime = null;
+    if (info.imageUrl) {
+      try {
+        const image = await ncsDownload(info.imageUrl, 5 * 1024 * 1024);
+        coverMime = ncsImageMime(image.buffer, image.contentType);
+        if (coverMime) cover = image.buffer;
+      } catch (e) { console.error('NCS cover download failed:', e.message); }
+    }
+    const caption = ('NCS · ' + [info.genre, info.version, info.attribution].filter(Boolean).join(' · ')).slice(0, 300);
+    const inserted = await pool.query(
+      'INSERT INTO songs(title,artist,caption,mood,audio_data,audio_mime,cover_data,cover_mime,uploader_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,title,artist,caption,mood,created_at',
+      [info.title.slice(0, 120), (info.artist || 'Unknown artist').slice(0, 120), caption, ncsMood(info.genre), audio.buffer, audioMime, cover, coverMime, req.session.userId]
+    );
+    const song = inserted.rows[0];
+    res.status(201).json({ song: { ...song, coverUrl: cover ? '/api/songs/' + song.id + '/cover' : null, audioUrl: '/api/songs/' + song.id + '/audio' } });
+  } catch (e) { next(e); }
+});
+
 app.get('/api/songs', async (req,res,next) => {
   try { const q=await pool.query('SELECT id,title,artist,caption,mood,created_at,cover_mime FROM songs ORDER BY created_at DESC'); res.json({songs:q.rows.map(s=>({...s,coverUrl:s.cover_mime?'/api/songs/'+s.id+'/cover':null,audioUrl:'/api/songs/'+s.id+'/audio'}))}); } catch(e){next(e);}
 });
@@ -175,5 +357,5 @@ app.get('/api/songs/:id/:kind', async (req,res,next) => {
 });
 app.get('/admin', (req,res) => res.sendFile(path.join(__dirname, 'admin.html')));
 app.use(express.static(__dirname));
-app.use((err,req,res,next) => { console.error(err); if(err instanceof multer.MulterError) return res.status(400).json({error:err.code==='LIMIT_FILE_SIZE'?'File imezidi 25MB.':'Upload haikukubaliwa.'}); res.status(500).json({error:err.message==='Aina ya file hairuhusiwi.'?err.message:'Hitilafu ya server. Jaribu tena.'}); });
+app.use((err,req,res,next) => { console.error(err); if(err instanceof multer.MulterError) return res.status(400).json({error:err.code==='LIMIT_FILE_SIZE'?'File imezidi 25MB.':'Upload haikukubaliwa.'}); if(err.status) return res.status(err.status).json({error:err.message}); res.status(500).json({error:err.message==='Aina ya file hairuhusiwi.'?err.message:'Hitilafu ya server. Jaribu tena.'}); });
 init().then(() => app.listen(process.env.PORT || 3000, () => console.log('ICONIC SONG server ready'))).catch(err => { console.error('Database startup failed:', err); process.exit(1); });

@@ -15,3 +15,5 @@ services:
         generateValue: true
       - key: ADMIN_EMAIL
         sync: false
+      - key: apikey
+        sync: false
