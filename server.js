@@ -8,6 +8,7 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const dns = require('dns').promises;
 const { Readable } = require('stream');
 
 const app = express();
@@ -682,17 +683,27 @@ function fmtSeconds(sec) {
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 }
 function cleanTitle(raw) {
-  return String(raw || '')
-    .replace(/\(Official.*?\)/ig, '')
-    .replace(/\[Official.*?\]/ig, '')
-    .replace(/\(TrendyBeatz\.com\)/ig, '')
-    .replace(/Naijaloaded\.com_\.ng_/ig, '')
-    .replace(/9jaflaver\.com_/ig, '')
+  let s = String(raw || '')
+    .replace(/\.(mp3|m4a|wav|aac|flac|ogg)$/i, '')
+    .replace(/[\(\[]\s*(?:official(?:\s+(?:music\s+)?(?:video|audio|lyric(?:s|\s+video)?|visualizer))?|lyrics?(?:\s+video)?|visualizer|audio|hd|hq|320\s*kbps|mp3|full\s*(?:song|track|audio)|free\s*dl|download)\s*[\)\]]/ig, '')
+    .replace(/[\(\[]\s*(?:trendybeatz|justnaija|naijaloaded|9jaflaver|tooxclusive|mp3bullet|mdundo|tubidy|fakaza|wapkiz|gbedu|hiphopkit|audiomack|spotify|apple\s*music)[^)\]]*[\)\]]?/ig, '')
+    .replace(/\b(?:trendybeatz|justnaija|naijaloaded|9jaflaver|tooxclusive|mp3bullet|mdundo|tubidy|fakaza)(?:\.[a-z.]+)?\b/ig, '')
     .replace(/\[[A-Za-z0-9_-]{11}\]/g, '')
-    .replace(/[_]+/g, ' ')
+    .replace(/[_]+/g, ' ');
+  const hyphenCount = (s.match(/-/g) || []).length;
+  const spaceCount = (s.match(/\s/g) || []).length;
+  // Convert slugged filenames like "BNXN-fka-Buju-GWAGWALADA-Ft-Kizz-Daniel" into readable titles
+  if (hyphenCount >= 3 && hyphenCount >= spaceCount) {
+    s = s.replace(/-+/g, ' ');
+  }
+  s = s
+    .replace(/\bft\.?\s+/ig, 'ft. ')
+    .replace(/\s*[\(\[]\s*$/g, '')
+    .replace(/\s*[-–—|•]+\s*$/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 120);
+  return s;
 }
 function guessMood(text, fallback) {
   const t = String(text || '').toLowerCase();
@@ -703,8 +714,16 @@ function guessMood(text, fallback) {
   if (/chill|lo-?fi|ambient|r&b|soul/.test(t)) return 'Chill';
   return fallback && fallback !== 'All' ? fallback : 'Afrobeats';
 }
+const allowedArtworkUrls = new Set();
+function registerArtworkUrl(url) {
+  if (!url || !/^https:\/\//i.test(url)) return null;
+  if (allowedArtworkUrls.size > 4000) allowedArtworkUrls.clear();
+  allowedArtworkUrls.add(url);
+  return '/api/artwork?url=' + encodeURIComponent(url);
+}
 function mapAudiusTrack(t, moodLabel) {
-  const art = t.artwork?.['480x480'] || t.artwork?.['1000x1000'] || t.artwork?.['150x150'] || null;
+  const rawArt = t.artwork?.['1000x1000'] || t.artwork?.['480x480'] || t.artwork?.['150x150'] || null;
+  const art = registerArtworkUrl(rawArt);
   const genreText = t.genre || 'Music';
   const title = cleanTitle(t.title);
   const artist = String(t.user?.name || 'Artist').trim().slice(0, 120);
@@ -803,6 +822,97 @@ app.get('/api/audius/:id/stream', async (req, res) => {
   } catch (err) {
     console.error('Audius proxy error:', err.message);
     if (!res.headersSent) res.status(502).json({ error: 'Stream haipatikani kwa sasa.' });
+  }
+});
+
+// Same-origin cover artwork proxy so Chrome/Android MediaSession receives proper image Content-Type
+// (many Audius creator nodes return application/octet-stream + attachment + nosniff, which breaks lock-screen art).
+function sniffImageMime(buf, urlStr) {
+  if (buf && buf.length >= 12) {
+    if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+    if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
+    if (buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') return 'image/webp';
+    if (buf.subarray(0, 4).toString('ascii') === 'GIF8') return 'image/gif';
+  }
+  const lower = String(urlStr || '').toLowerCase();
+  if (/\.png(\?|$)/.test(lower)) return 'image/png';
+  if (/\.webp(\?|$)/.test(lower)) return 'image/webp';
+  return null;
+}
+function isPublicIpAddress(ip) {
+  const v = String(ip || '').toLowerCase();
+  if (!v) return false;
+  if (v.includes(':')) {
+    return !(v === '::1' || v === '::' || v.startsWith('fc') || v.startsWith('fd') || v.startsWith('fe80') || v.startsWith('::ffff:127.') || v.startsWith('::ffff:10.') || v.startsWith('::ffff:192.168.') || v.startsWith('::ffff:169.254.'));
+  }
+  const parts = v.split('.').map(Number);
+  if (parts.length !== 4 || parts.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+  const [a, b] = parts;
+  if (a === 0 || a === 10 || a === 127) return false;
+  if (a === 169 && b === 254) return false;
+  if (a === 172 && b >= 16 && b <= 31) return false;
+  if (a === 192 && b === 168) return false;
+  if (a >= 224) return false;
+  return true;
+}
+async function isSafeArtworkUrl(parsed) {
+  if (!parsed || parsed.protocol !== 'https:') return false;
+  const h = parsed.hostname.toLowerCase();
+  if (!h || h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) return false;
+  if (parsed.port && parsed.port !== '443') return false;
+  try {
+    const addrs = await dns.lookup(h, { all: true });
+    return addrs.length > 0 && addrs.every(a => isPublicIpAddress(a.address));
+  } catch {
+    return false;
+  }
+}
+app.get('/api/artwork', async (req, res) => {
+  const sendFallback = () => {
+    res.set('Cache-Control', 'public, max-age=3600');
+    return res.sendFile(path.join(publicDir, 'icon-512.png'));
+  };
+  try {
+    const raw = String(req.query.url || '').trim();
+    if (!raw || raw.length > 600) return sendFallback();
+    let parsed;
+    try { parsed = new URL(raw); } catch { return sendFallback(); }
+    const isKnown = allowedArtworkUrls.has(raw) || /\/content\/[A-Za-z0-9_-]{10,}\/\d+x\d+\.(?:jpg|jpeg|png|webp)$/i.test(parsed.pathname);
+    if (!isKnown) return sendFallback();
+    if (!(await isSafeArtworkUrl(parsed))) return sendFallback();
+    let upstream = null;
+    let current = parsed;
+    for (let hop = 0; hop < 3; hop++) {
+      upstream = await fetch(current.href, {
+        redirect: 'manual',
+        headers: { 'User-Agent': 'ICONIC-SONG/1.0', Accept: 'image/*,*/*;q=0.8' },
+        signal: AbortSignal.timeout(8000)
+      });
+      if (upstream.status >= 300 && upstream.status < 400) {
+        const loc = upstream.headers.get('location');
+        if (!loc) return sendFallback();
+        const nextUrl = new URL(loc, current);
+        if (!(await isSafeArtworkUrl(nextUrl))) return sendFallback();
+        current = nextUrl;
+        continue;
+      }
+      break;
+    }
+    if (!upstream || !upstream.ok) return sendFallback();
+    const declaredLen = Number(upstream.headers.get('content-length') || 0);
+    if (declaredLen > 5 * 1024 * 1024) return sendFallback();
+    const arr = new Uint8Array(await upstream.arrayBuffer());
+    if (!arr.length || arr.length > 5 * 1024 * 1024) return sendFallback();
+    const buf = Buffer.from(arr);
+    const mime = sniffImageMime(buf, current.pathname);
+    if (!mime) return sendFallback();
+    res.set('Content-Type', mime);
+    res.set('Content-Disposition', 'inline');
+    res.set('Cache-Control', 'public, max-age=86400');
+    res.set('Access-Control-Allow-Origin', '*');
+    return res.send(buf);
+  } catch {
+    return sendFallback();
   }
 });
 

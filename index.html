@@ -1448,8 +1448,28 @@ button.pstat:hover{border-color:rgba(94,242,200,0.4);background:var(--surface)}
     for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
     return FALLBACK_COVERS[Math.abs(h) % FALLBACK_COVERS.length];
   };
-  const trackCover = t => t && t.coverUrl ? t.coverUrl : fallbackCoverFor(t && (t.id || t.title));
-  const safeFileName = t => ((t.title || 'song') + ' - ' + (t.artist || 'iconic')).replace(/[^A-Za-z0-9 _.-]/g, '').trim().slice(0, 72) || 'iconic-song';
+  const prettyTitle = raw => {
+    let s = String(raw || '')
+      .replace(/\.(mp3|m4a|wav|aac|flac|ogg)$/i, '')
+      .replace(/[\(\[]\s*(?:official(?:\s+(?:music\s+)?(?:video|audio|lyric(?:s|\s+video)?|visualizer))?|lyrics?(?:\s+video)?|visualizer|audio|hd|hq|320\s*kbps|mp3|full\s*(?:song|track|audio)|free\s*dl|download)\s*[\)\]]/ig, '')
+      .replace(/[\(\[]\s*(?:trendybeatz|justnaija|naijaloaded|9jaflaver|tooxclusive|mp3bullet|mdundo|tubidy|fakaza|wapkiz|gbedu|hiphopkit|audiomack|spotify|apple\s*music)[^)\]]*[\)\]]?/ig, '')
+      .replace(/\b(?:trendybeatz|justnaija|naijaloaded|9jaflaver|tooxclusive|mp3bullet|mdundo|tubidy|fakaza)(?:\.[a-z.]+)?\b/ig, '')
+      .replace(/\[[A-Za-z0-9_-]{11}\]/g, '')
+      .replace(/[_]+/g, ' ');
+    const hyphenCount = (s.match(/-/g) || []).length;
+    const spaceCount = (s.match(/\s/g) || []).length;
+    if (hyphenCount >= 3 && hyphenCount >= spaceCount) s = s.replace(/-+/g, ' ');
+    return s.replace(/\bft\.?\s+/ig, 'ft. ').replace(/\s*[\(\[]\s*$/g, '').replace(/\s*[-–—|•]+\s*$/g, '').replace(/\s+/g, ' ').trim();
+  };
+  const trackCover = t => {
+    const raw = t && t.coverUrl ? String(t.coverUrl) : '';
+    if (!raw) return fallbackCoverFor(t && (t.id || t.title));
+    if (/^https:\/\//i.test(raw) && !raw.startsWith(location.origin)) {
+      return '/api/artwork?url=' + encodeURIComponent(raw);
+    }
+    return raw;
+  };
+  const safeFileName = t => ((prettyTitle(t.title) || 'song') + ' - ' + (t.artist || 'iconic')).replace(/[^A-Za-z0-9 _.-]/g, '').trim().slice(0, 72) || 'iconic-song';
   const initialsFor = user => {
     const name = (user?.display_name || user?.email || 'U').trim();
     const parts = name.split(/[\s._-]+/).filter(Boolean);
@@ -1675,11 +1695,26 @@ button.pstat:hover{border-color:rgba(94,242,200,0.4);background:var(--surface)}
   function updateMediaSession(track) {
     if (!('mediaSession' in navigator) || !track) return;
     try {
+      const cleanT = prettyTitle(track.title) || track.title || 'ICONIC SONG';
+      const coverSrc = new URL(trackCover(track), location.href).href;
+      const artList = [];
+      if (track.coverUrl) {
+        const entry = { src: coverSrc, sizes: '512x512' };
+        if (/\.png(\?|$)/i.test(coverSrc)) entry.type = 'image/png';
+        else if (/\.webp(\?|$)/i.test(coverSrc)) entry.type = 'image/webp';
+        else if (/\.jpe?g(\?|$)/i.test(coverSrc)) entry.type = 'image/jpeg';
+        artList.push(entry);
+      } else {
+        artList.push(
+          { src: location.origin + '/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: location.origin + '/icon-192.png', sizes: '192x192', type: 'image/png' }
+        );
+      }
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: track.title,
-        artist: track.artist,
-        album: track.album || 'ICONIC SONG',
-        artwork: [{ src: new URL(trackCover(track), location.href).href, sizes: '512x512', type: 'image/jpeg' }]
+        title: cleanT,
+        artist: track.artist || 'ICONIC SONG',
+        album: 'ICONIC SONG',
+        artwork: artList
       });
     } catch {}
   }
@@ -1689,6 +1724,8 @@ button.pstat:hover{border-color:rgba(94,242,200,0.4);background:var(--surface)}
     setH('pause', () => { if (isPlaying) togglePlay(); });
     setH('nexttrack', () => playNext());
     setH('previoustrack', () => playPrev());
+    setH('seekbackward', e => { seekBy(-(e && e.seekOffset ? e.seekOffset : 10)); });
+    setH('seekforward', e => { seekBy(e && e.seekOffset ? e.seekOffset : 10); });
     setH('seekto', e => { if (Number.isFinite(e.seekTime) && Number.isFinite(audio.duration)) audio.currentTime = e.seekTime; });
   }
 
